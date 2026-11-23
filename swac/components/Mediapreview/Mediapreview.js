@@ -252,6 +252,17 @@ export default class Mediapreview extends View {
             desc: 'Fired when playing the pages starts or stops.',
             data: 'Delivers {requestor, playing} with true if playing started.'
         };
+        this.desc.events[1] = {
+            name: 'swac_REQUESTOR_ID_mediapreview_select',
+            desc: 'Fired when a medium is clicked or an image is shown in the big view.',
+            data: 'Delivers {requestor, set} with the selected set.'
+        };
+        this.desc.events[2] = {
+            name: 'swac_REQUESTOR_ID_mediapreview_page',
+            desc: 'Fired when a page of media is shown.',
+            data: 'Delivers {requestor, sets, start, end} with the shown sets in display order. '
+                    + 'start and end are the dates of the earliest and latest medium, null without timestamps.'
+        };
 
         this.desc.funcs[0] = {
             name: 'firstPage',
@@ -408,8 +419,7 @@ export default class Mediapreview extends View {
     //Inheritted
     afterAddSet(set, repeateds) {
         this.createPreview(set)
-        if (this.bigViewElem)
-            this.addBigViewClick(set);
+        this.addCardClick(set);
     }
 
     /**
@@ -884,6 +894,7 @@ export default class Mediapreview extends View {
                 this.showSets(sets);
                 this.checkTimeRange();
                 shown = true;
+                this.dispatchPageEvent();
             } else if (which === 'next') {
                 this.hasNext = false;
             } else if (which === 'prev') {
@@ -896,6 +907,24 @@ export default class Mediapreview extends View {
             this.updateNavigation();
         }
         return shown;
+    }
+
+    /**
+     * Informs other components about the shown page
+     *
+     * @returns {undefined}
+     */
+    dispatchPageEvent() {
+        let start = null;
+        let end = null;
+        if (this.navigator.getAttr() === this.options.tsAttr) {
+            let times = this.shownSets.map(curSet => this.navigator.getDate(curSet).getTime());
+            start = new Date(Math.min(...times));
+            end = new Date(Math.max(...times));
+        }
+        document.dispatchEvent(new CustomEvent('swac_' + this.requestor.id + '_mediapreview_page', {
+            detail: {requestor: this.requestor, sets: this.shownSets, start: start, end: end}
+        }));
     }
 
     /**
@@ -1166,22 +1195,38 @@ export default class Mediapreview extends View {
     }
 
     /**
-     * Opens the big view when the image of a set is clicked
+     * Reacts on a click on the media of a set. Images are opened in the big view,
+     * other media follow their link.
      *
      * @param {WatchableSet} set Set whose preview was created
      * @returns {undefined}
      */
-    addBigViewClick(set) {
-        if (!this.isImage(set))
-            return;
+    addCardClick(set) {
         let repeated = this.requestor.querySelector('[swac_setid="' + set.id + '"]');
         let mediaarea = repeated ? repeated.querySelector('.swac_mediapreview_mediaarea') : null;
         if (!mediaarea)
             return;
         mediaarea.addEventListener('click', evt => {
-            evt.preventDefault();
-            this.openBigView(set);
+            if (this.bigViewElem && this.isImage(set)) {
+                evt.preventDefault();
+                // The big view informs about the selected image
+                this.openBigView(set);
+            } else {
+                this.dispatchSelectEvent(set);
+            }
         });
+    }
+
+    /**
+     * Informs other components that a medium was selected
+     *
+     * @param {WatchableSet} set Selected set
+     * @returns {undefined}
+     */
+    dispatchSelectEvent(set) {
+        document.dispatchEvent(new CustomEvent('swac_' + this.requestor.id + '_mediapreview_select', {
+            detail: {requestor: this.requestor, set: set}
+        }));
     }
 
     /**
@@ -1265,6 +1310,9 @@ export default class Mediapreview extends View {
         this.bigViewElem.querySelector('.swac_mediapreview_bigviewarea').appendChild(elem);
         document.addEventListener('swac_' + elem.id + '_collage_select', evt => {
             this.bigViewLastSet = evt.detail.set;
+            // Images the collage shows before it gets the page are not selected by the user
+            if (this.bigViewCollage)
+                this.dispatchSelectEvent(evt.detail.set);
         });
         await new ViewHandler().load(elem);
         // Let the collage show its own first images before they are replaced
