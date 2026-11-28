@@ -1,6 +1,7 @@
 import SWAC from '../../../../swac.js';
 import Plugin from '../../../../Plugin.js';
 import Msg from '../../../../Msg.js';
+import Model from '../../../../Model.js';
 
 export default class TimelineSPL extends Plugin {
     constructor(options = {}) {
@@ -14,9 +15,17 @@ export default class TimelineSPL extends Plugin {
             desc: 'Default template for Timeline',
         };
 
+        // Note what the administrator configured, all other values depend on the data
+        this.configured = {
+            startTS: !!options.startTS,
+            endTS: !!options.endTS,
+            animationStepSize: !!options.animationStepSize,
+            animationTimeRange: !!options.animationTimeRange
+        };
+
         this.desc.opts[0] = {
             name: "startTS",
-            desc: "Date and time the timeline starts with"
+            desc: "Date and time the timeline starts with. If not set, the first timepoint of the datasource is used."
         };
         if (!options.startTS) {
             this.options.startTS = new Date();
@@ -25,7 +34,7 @@ export default class TimelineSPL extends Plugin {
 
         this.desc.opts[1] = {
             name: "endTS",
-            desc: "Date and time the timeline ends with"
+            desc: "Date and time the timeline ends with. If not set, the last timepoint of the datasource is used."
         };
         if (!options.endTS)
             this.options.endTS = new Date();
@@ -46,7 +55,7 @@ export default class TimelineSPL extends Plugin {
 
         this.desc.opts[4] = {
             name: "animationStepSize",
-            desc: "Size of one step in seconds when playing the timeline animation"
+            desc: "Size of one step in seconds when playing the timeline animation. If not set, one day or, when the data covers only a short time, a hundredth of the timeline is used."
         };
         if (!options.animationStepSize)
             this.options.animationStepSize = 60 * 60 * 24;
@@ -60,7 +69,7 @@ export default class TimelineSPL extends Plugin {
 
         this.desc.opts[6] = {
             name: "animationTimeRange",
-            desc: "Timerange around the actual shown date from which sets should be shown."
+            desc: "Timerange in seconds around the actual shown date from which sets should be shown. If not set, one day or, when the data covers only a short time, a hundredth of the timeline is used."
         };
         if (!options.animationTimeRange)
             this.options.animationTimeRange = 60 * 60 * 24;
@@ -74,7 +83,8 @@ export default class TimelineSPL extends Plugin {
 
     init() {
         return new Promise((resolve, reject) => {
-            this.map = this.requestor.parent.swac_comp.viewer;
+            this.comp = this.requestor.parent.swac_comp;
+            this.map = this.comp.viewer;
 
             // Move timeline control on top of map
             let timelineElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline');
@@ -104,8 +114,56 @@ export default class TimelineSPL extends Plugin {
             let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
             timeInfoElem.addEventListener('change', this.onDateTimeChanged.bind(this));
 
+            // The plugin is loaded before the data of the map
+            let mapId = this.requestor.parent.id;
+            let onDataLoaded = this.onDataLoaded.bind(this);
+            document.addEventListener('swac_' + mapId + '_complete', onDataLoaded);
+            document.addEventListener('swac_' + mapId + '_datasource_switched', onDataLoaded);
+
             resolve();
         });
+    }
+
+    /**
+     * Adapts the timeline to the available data, when the data of the map was loaded
+     */
+    async onDataLoaded() {
+        // Nothing to do when the plugin was unloaded
+        if (this.requestor.swac_comp !== this)
+            return;
+        let loaded = this.comp.getTimeBounds(this.options.tsAttr);
+        if (this.configured.startTS && this.configured.endTS)
+            return;
+        let available = null;
+        try {
+            available = await this.comp.loadTimeBounds(this.options.tsAttr);
+        } catch (err) {
+            Msg.warn('TimelineSPL', 'Could not get first and last timepoint of the datasource: ' + err, this.requestor);
+        }
+        this.useTimeBounds([loaded, available]);
+    }
+
+    /**
+     * Limits the timeline to the given timepoints. Values set by the administrator are kept.
+     *
+     * @param {Object[]} bounds List of {start: Date, end: Date}, entries may be null
+     */
+    useTimeBounds(bounds) {
+        bounds = bounds.filter(curBounds => curBounds);
+        if (bounds.length === 0)
+            return;
+        if (!this.configured.startTS)
+            this.options.startTS = new Date(Math.min(...bounds.map(curBounds => curBounds.start.getTime())));
+        if (!this.configured.endTS)
+            this.options.endTS = new Date(Math.max(...bounds.map(curBounds => curBounds.end.getTime())));
+        // The default of one day is too large, when the data covers only a short time
+        let seconds = (this.options.endTS.getTime() - this.options.startTS.getTime()) / 1000;
+        for (let curOption of ['animationStepSize', 'animationTimeRange']) {
+            if (!this.configured[curOption] && seconds < this.options[curOption] * 10)
+                this.options[curOption] = Math.max(1, seconds / 100);
+        }
+        this.updateTimeline();
+        this.percentStep = this.calculateStepSizePercentage();
     }
 
     /**
@@ -117,14 +175,16 @@ export default class TimelineSPL extends Plugin {
     afterAddSet(set, repeateds) {
         let setDate = new Date(set[this.options.tsAttr]);
 
-        if (setDate < this.options.startTS) {
-            this.options.startTS = setDate;
-            this.updateTimeline();
-        }
+        if (Model.getSetDate(set, this.options.tsAttr)) {
+            if (setDate < this.options.startTS) {
+                this.options.startTS = setDate;
+                this.updateTimeline();
+            }
 
-        if (setDate > this.options.endTS) {
-            this.options.endTS = setDate;
-            this.updateTimeline();
+            if (setDate > this.options.endTS) {
+                this.options.endTS = setDate;
+                this.updateTimeline();
+            }
         }
 
         let marker = this.requestor.parent.swac_comp.markers[set.swac_fromName][set.id];
@@ -254,6 +314,9 @@ export default class TimelineSPL extends Plugin {
         let startTS = this.options.startTS.getTime();
         let endTS = this.options.endTS.getTime();
         let diff = endTS - startTS;
+        // There is only one timepoint
+        if (diff <= 0)
+            return 100;
         // Calculate percentage from seconds stepSize and milliseconds diff
         return (this.options.animationStepSize * 1000) / diff * 100;
     }
@@ -319,6 +382,17 @@ export default class TimelineSPL extends Plugin {
     }
 
     /**
+     * Formats a date in local time, as used in input fields and filters
+     *
+     * @param {Date} date Date to format
+     * @returns {String} Date formated as YYYY-MM-DDTHH:mm:ss
+     */
+    formatDate(date) {
+        let diff = date.getTimezoneOffset() * -1;
+        return new Date(date.getTime() + diff * 60000).toISOString().slice(0, 19);
+    }
+
+    /**
      * Updates the value of the timepointer with the corosponding value to the given date
      * 
      * @param {Date} date Date to show on timeline
@@ -328,34 +402,30 @@ export default class TimelineSPL extends Plugin {
         let endTS = this.options.endTS.getTime();
         let diffTS = (endTS - startTS);
         let curTS = date.getTime() - startTS;
-        let percentage = curTS / diffTS * 100;
+        let percentage = diffTS > 0 ? curTS / diffTS * 100 : 100;
         let timelineElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_progress');
         timelineElem.value = percentage;
     }
 
     /**
      * Updates the value of the timeline with the corosponding values of the option startTS and endTS
-     * 
+     *
      */
     updateTimeline() {
         // Set information of start and endTS
-        let startTSelem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_startTS');
-        startTSelem.innerHTML = this.options.startTS;
-        SWAC.lang.translateFormatLocale(startTSelem);
-        let endTSelem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_endTS');
-        endTSelem.innerHTML = this.options.endTS;
-        SWAC.lang.translateFormatLocale(endTSelem);
+        for (let curOption of ['startTS', 'endTS']) {
+            let elem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_' + curOption);
+            elem.innerHTML = this.options[curOption];
+            // Replace the remembered value, otherwise the old date is shown again on translation
+            elem.setAttribute('swac_lang_localeorig', this.options[curOption]);
+            SWAC.lang.translateFormatLocale(elem.parentElement);
+        }
 
         // Set max and min value for datetime selector
         let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
-        let isodate1 = this.options.startTS.toISOString();
-        let lastdd1 = isodate1.lastIndexOf(':');
-        isodate1 = isodate1.substring(0, lastdd1);
-        timeInfoElem.min = isodate1;
-        let isodate2 = this.options.endTS.toISOString();
-        let lastdd2 = isodate2.lastIndexOf(':');
-        isodate2 = isodate2.substring(0, lastdd2);
-        timeInfoElem.max = isodate2;
+        timeInfoElem.min = this.formatDate(this.options.startTS).slice(0, -3);
+        timeInfoElem.max = this.formatDate(this.options.endTS).slice(0, -3);
     }
+
 
 }
