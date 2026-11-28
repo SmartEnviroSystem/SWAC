@@ -624,6 +624,7 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
         this.areas = {}; // Areas per datasource, used by addArea()
         this.locationAreas = {}; // Areas around locations per datasource, used by addLocationArea()
         this.areaLayers = {}; // Layers for areas around locations per datasource
+        this.pendingAreas = new Map(); // Areas not drawn yet and the layers they belong to
         this.colorSelect = null; // ColorSelect plugin, registers itself when loaded
         // Colors where marker icons exist in Icon/imgs/map
         this.markerIconColors = ['2A81CB', '2AAD27', '3D3D3D', '7B7B7B', '9C2BCB', 'CAC428', 'CB2B3E', 'CB8427', 'FFD326'];
@@ -1220,8 +1221,21 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
             let areasTxt = SWAC.lang.dict.Worldmap2d?.areas ? SWAC.lang.dict.Worldmap2d.areas : 'areas';
             this.layerControl.addOverlay(this.areaLayers[set.swac_fromName], set.swac_fromName + ' (' + areasTxt + ')');
         }
-        this.areaLayers[set.swac_fromName].addLayer(area);
+        // Draw when all sets added at once are processed. The view searches all its
+        // elements for every added set, which takes long with thousands of drawn areas.
+        if (this.pendingAreas.size === 0)
+            Promise.resolve().then(() => this.drawPendingAreas());
+        this.pendingAreas.set(area, this.areaLayers[set.swac_fromName]);
         return area;
+    }
+
+    /**
+     * Draws the areas around locations that were added since the last drawing.
+     */
+    drawPendingAreas() {
+        for (let [area, layer] of this.pendingAreas)
+            layer.addLayer(area);
+        this.pendingAreas.clear();
     }
 
     /**
@@ -1233,6 +1247,7 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
         let area = this.locationAreas[set.swac_fromName]?.[set.id];
         if (!area)
             return;
+        this.pendingAreas.delete(area);
         this.areaLayers[set.swac_fromName]?.removeLayer(area);
         delete this.locationAreas[set.swac_fromName][set.id];
     }
@@ -1252,9 +1267,11 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
             return;
         if (!visible && !(hiddenOpacity > 0)) {
             // Removed areas can not cover the areas of other datasets at the same place
-                layer.removeLayer(area);
+            this.pendingAreas.delete(area);
+            layer.removeLayer(area);
             return;
         }
+        this.pendingAreas.delete(area);
         layer.addLayer(area);
         if (hiddenOpacity > 0) {
             if (!area.swac_opacities)

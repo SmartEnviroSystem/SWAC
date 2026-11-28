@@ -3,7 +3,8 @@
     <div>
         <table class="uk-table uk-table-divider uk-table-small">
             <tr>
-                <td><span uk-icon="icon: clock"></span> <span swac_lang="Worldmap2d_Timeline.viewdate">Viewdate</span></td>
+                <td><span uk-icon="icon: clock"></span> <span swac_lang="Worldmap2d_Timeline.viewdate">Viewdate</span>
+                    <span class="swac_worldmap2d_timeline_loading swac_dontdisplay" uk-spinner="ratio: 0.6" uk-tooltip="Worldmap2d_Timeline.loading"></span></td>
                 <td>
                    <input class="swac_worldmap2d_timeline_viewdate uk-input uk-form-small uk-form-width-medium" id="form-horizontal-text" type="datetime-local" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}"> 
                 </td>
@@ -42,6 +43,8 @@
 <div class="swac_worldmap2d_timeline">
     <span>
         <a href="" class="swac_worldmap2d_playBtn uk-icon-button" uk-icon="play" uk-tooltip="Worldmap2d_Timeline.play"></a>
+        <a href="" class="swac_worldmap2d_prevBtn uk-icon-button swac_dontdisplay" uk-icon="chevron-left" uk-tooltip="Worldmap2d_Timeline.prev"></a>
+        <a href="" class="swac_worldmap2d_nextBtn uk-icon-button swac_dontdisplay" uk-icon="chevron-right" uk-tooltip="Worldmap2d_Timeline.next"></a>
         <span class="swac_worldmap2d_timeline_startTS" swac_lang_format="datetime"></span>
     </span>
     <input class="swac_worldmap2d_timeline_progress" type="range" value="0" step="any">
