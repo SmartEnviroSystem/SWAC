@@ -48,7 +48,7 @@ export default class TimelineSPL extends Plugin {
 
         this.desc.opts[3] = {
             name: "outOfTimeOpacity",
-            desc: "Sets the opacity of markers that are out of the time range."
+            desc: "Sets the opacity of markers that are out of the time range. For areas around locations the value is the opacity in relation to the areas that are in the time range."
         };
         if (!options.outOfTimeOpacity)
             this.options.outOfTimeOpacity = 0.0;
@@ -75,8 +75,10 @@ export default class TimelineSPL extends Plugin {
             this.options.animationTimeRange = 60 * 60 * 24;
 
         // Attributes for internal usage
-        this.date_mark_maping = {};
+        this.timedSets = new Map(); // key = set, value = information about the set
         this.map = null;
+        this.comp = null;
+        this.shownDate = null; // Date the sets are filtered for
         this.percentStep = 0;
         this.interval;
     }
@@ -104,11 +106,6 @@ export default class TimelineSPL extends Plugin {
 
             // Calculate percentage for animation step
             this.percentStep = this.calculateStepSizePercentage();
-
-            // Create CSS rules
-            var style = document.createElement('style');
-            style.innerHTML = '.outoftimeIcon { opacity: ' + this.options.outOfTimeOpacity + '; }';
-            document.head.appendChild(style);
 
             // Set change listener for datetime selector
             let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
@@ -173,9 +170,9 @@ export default class TimelineSPL extends Plugin {
      * @param {WatchableSet} set Dataset added
      */
     afterAddSet(set, repeateds) {
-        let setDate = new Date(set[this.options.tsAttr]);
+        let setDate = Model.getSetDate(set, this.options.tsAttr);
 
-        if (Model.getSetDate(set, this.options.tsAttr)) {
+        if (setDate) {
             if (setDate < this.options.startTS) {
                 this.options.startTS = setDate;
                 this.updateTimeline();
@@ -187,19 +184,24 @@ export default class TimelineSPL extends Plugin {
             }
         }
 
-        let marker = this.requestor.parent.swac_comp.markers[set.swac_fromName][set.id];
+        // A set can have a marker, an area around its location or both
+        let marker = this.comp.markers[set.swac_fromName]?.[set.id];
+        marker?._icon?.setAttribute('uk-tooltip', set.id);
 
-        let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
+        // Remember for efficent access on timeline change
+        let timedSet = {set: set, date: setDate, marker: marker, visible: true};
+        this.timedSets.set(set, timedSet);
+        if (this.shownDate)
+            this.updateVisibility(timedSet);
+    }
 
-        if (timeInfoElem.value && (setDate < this.options.startTS || setDate > this.options.endTS)) {
-            marker._icon.classList.add('outoftimeIcon');
-            marker._shadow.style['opacity'] = 0.0;
-        }
-        marker._icon.setAttribute('uk-tooltip', set.id);
-        // Add to date_mark_maping (for efficent access on timeline change)
-        if (!this.date_mark_maping[set.swac_fromName])
-            this.date_mark_maping[set.swac_fromName] = [];
-        this.date_mark_maping[set.swac_fromName].push({date: setDate, marker: marker});
+    /**
+     * Forgets a removed set
+     *
+     * @param {WatchableSet} set Dataset removed
+     */
+    afterRemoveSet(set) {
+        this.timedSets.delete(set);
     }
 
     /**
@@ -232,12 +234,15 @@ export default class TimelineSPL extends Plugin {
 
     /**
      * Reaction to changes in the datetime input field. Executes a change of viewd data
-     * 
+     *
      */
     onDateTimeChanged(evt) {
         evt.preventDefault();
         let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
         let date = new Date(timeInfoElem.value);
+        // Input is incomplete
+        if (isNaN(date.getTime()))
+            return;
         this.showDataFrom(date);
         this.updateTimepointer(date);
     }
@@ -264,30 +269,24 @@ export default class TimelineSPL extends Plugin {
      */
     onClickDownload(evt) {
         evt.preventDefault();
-        let date = this.calcDateFromTimeline()
-        let sd = date.getTime() - (this.options.animationTimeRange * 1000);
-        let ed = date.getTime() + (this.options.animationTimeRange * 1000);
+        let date = this.calcDateFromTimeline();
 
         let data = [];
-        for (let curSource in this.date_mark_maping) {
-            this.date_mark_maping[curSource].forEach((d) => {
-                let time = d.date.getTime();
-                if (sd < time && time < ed) {
-                    data.push(d.marker.feature.set.set_json);
-                }
-            });
+        for (let curTimedSet of this.timedSets.values()) {
+            if (this.isInTimeRange(curTimedSet, date))
+                data.push(curTimedSet.set.toObject());
         }
 
-        let dataURL = 'data:application/json,' + data;
-        var link = document.createElement('a');
+        let link = document.createElement('a');
         let month = ('0' + (date.getMonth() + 1)).slice(-2);
         let day = ('0' + date.getDate()).slice(-2);
         let filename = date.getFullYear() + '_' + month + '_' + day;
         link.download = filename + '_timedata.json';
-        link.href = dataURL;
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: 'application/json'}));
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        URL.revokeObjectURL(link.href);
     }
 
     /**
@@ -327,58 +326,114 @@ export default class TimelineSPL extends Plugin {
      * @param {Date} date Date to show data from
      */
     showDataFrom(date) {
-        // Get data
-        let sd = date.getTime() - (this.options.animationTimeRange * 1000);
-        let ed = date.getTime() + (this.options.animationTimeRange * 1000);
+        this.shownDate = date;
 
         let sets = 0;
-        for (let curSource in this.date_mark_maping) {
-            this.date_mark_maping[curSource].forEach(async (d) => {
-                let time = d.date.getTime();
-                if (sd < time && time < ed) {
-                    // In range
-                    d.marker._icon.classList.remove('outoftimeIcon');
-                    d.marker._shadow.style['opacity'] = 100.0;
-                    sets++;
-                } else {
-                    // out of range
-                    d.marker._icon.classList.add('outoftimeIcon');
-                    d.marker._shadow.style['opacity'] = 0.0;
-                }
+        for (let curTimedSet of this.timedSets.values()) {
+            if (this.updateVisibility(curTimedSet))
+                sets++;
+        }
+        this.updateModelFiles(date);
+
+        // Set time and sets info
+        this.showInfo(date, sets,
+                new Date(date.getTime() - this.options.animationTimeRange * 1000),
+                new Date(date.getTime() + this.options.animationTimeRange * 1000));
+    }
+
+    /**
+     * Checks if a set is in the time range around a date
+     *
+     * @param {Object} timedSet Information about the set
+     * @param {Date} date Date to check for
+     * @returns {Boolean} true if the set is in time range
+     */
+    isInTimeRange(timedSet, date) {
+        return timedSet.date !== null
+                && Math.abs(timedSet.date.getTime() - date.getTime()) < this.options.animationTimeRange * 1000;
+    }
+
+    /**
+     * Shows or hides marker and area of a set depending on the shown date
+     *
+     * @param {Object} timedSet Information about the set
+     * @returns {Boolean} true if the set is visible
+     */
+    updateVisibility(timedSet) {
+        let visible = this.isInTimeRange(timedSet, this.shownDate);
+        if (timedSet.visible === visible)
+            return visible;
+        timedSet.visible = visible;
+        if (timedSet.marker)
+            this.setMarkerVisible(timedSet, visible);
+        this.comp.setLocationAreaVisible(timedSet.set, visible, this.options.outOfTimeOpacity);
+        return visible;
+    }
+
+    /**
+     * Shows or hides the marker of a set. Using the opacity of the marker keeps
+     * it hidden when its icon is changed (e.g. on recoloring).
+     *
+     * @param {Object} timedSet Information about the set
+     * @param {Boolean} visible true to show the marker
+     */
+    setMarkerVisible(timedSet, visible) {
+        let marker = timedSet.marker;
+        // Remember original values
+        if (!timedSet.markerStyle)
+            timedSet.markerStyle = {opacity: marker.options.opacity, fillOpacity: marker.options.fillOpacity};
+        if (marker.setOpacity) {
+            marker.setOpacity(visible ? timedSet.markerStyle.opacity : this.options.outOfTimeOpacity);
+        } else if (marker.setStyle) {
+            // Circle markers
+            marker.setStyle(visible ? timedSet.markerStyle : {
+                opacity: this.options.outOfTimeOpacity,
+                fillOpacity: this.options.outOfTimeOpacity
             });
         }
+    }
 
+    /**
+     * Loads and removes model files with time information depending on the date
+     *
+     * @param {Date} date Date to show
+     */
+    updateModelFiles(date) {
         // Get modelFiles with time info
-        for (let curModel of this.requestor.parent.swac_comp.options.modelFiles) {
+        for (let curModel of this.comp.options.modelFiles) {
             // Get start time object
             let msd = new Date(curModel.swac_from).getTime();
             let med = new Date(curModel.swac_until).getTime();
             if (msd <= date.getTime() && med >= date.getTime()) {
                 // In range
-                this.requestor.parent.swac_comp.loadModelFile(curModel);
+                this.comp.loadModelFile(curModel);
             } else {
                 // out of range
-                this.requestor.parent.swac_comp.removeModelFile(curModel.name);
+                this.comp.removeModelFile(curModel.name);
             }
         }
+    }
 
-
+    /**
+     * Shows information about the shown time and sets
+     *
+     * @param {Date} date Shown date
+     * @param {Number} sets Number of shown sets
+     * @param {Date} from Start of the time range of the shown sets
+     * @param {Date} until End of the time range of the shown sets
+     */
+    showInfo(date, sets, from, until) {
         // Set time info
         let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
-        let diff = date.getTimezoneOffset() * -1;
-        date = new Date(date.getTime() + diff * 60000);
-        let isodate = date.toISOString();
-        let lastdd = isodate.lastIndexOf(':');
-        isodate = isodate.substring(0, lastdd);
-        timeInfoElem.value = isodate;
+        timeInfoElem.value = this.formatDate(date).slice(0, -3);
 
         // Set sets info
         let setscountElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_setscount');
         setscountElem.innerHTML = sets;
         let setsfromElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_setsfrom');
-        setsfromElem.innerHTML = new Date(sd).toLocaleString();
+        setsfromElem.innerHTML = from.toLocaleString();
         let setsuntilElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_setsuntil');
-        setsuntilElem.innerHTML = new Date(ed).toLocaleString();
+        setsuntilElem.innerHTML = until.toLocaleString();
     }
 
     /**
@@ -394,7 +449,7 @@ export default class TimelineSPL extends Plugin {
 
     /**
      * Updates the value of the timepointer with the corosponding value to the given date
-     * 
+     *
      * @param {Date} date Date to show on timeline
      */
     updateTimepointer(date) {

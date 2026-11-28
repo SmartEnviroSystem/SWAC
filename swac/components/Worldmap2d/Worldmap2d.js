@@ -1238,6 +1238,38 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
     }
 
     /**
+     * Shows or hides the area around the location of a dataset. The area remains
+     * known to the map, so a hidden area is recolored too.
+     *
+     * @param {WatchableSet} set Dataset whose area should be shown or hidden
+     * @param {Boolean} visible true to show the area, false to hide it
+     * @param {Float} hiddenOpacity Opacity of hidden areas in relation to shown areas. With 0 the area is taken from the map.
+     */
+    setLocationAreaVisible(set, visible, hiddenOpacity = 0) {
+        let area = this.locationAreas[set.swac_fromName]?.[set.id];
+        let layer = this.areaLayers[set.swac_fromName];
+        if (!area || !layer)
+            return;
+        if (!visible && !(hiddenOpacity > 0)) {
+            // Removed areas can not cover the areas of other datasets at the same place
+                layer.removeLayer(area);
+            return;
+        }
+        layer.addLayer(area);
+        if (hiddenOpacity > 0) {
+            if (!area.swac_opacities)
+                area.swac_opacities = {opacity: area.options.opacity, fillOpacity: area.options.fillOpacity};
+            let factor = visible ? 1 : hiddenOpacity;
+            area.setStyle({
+                opacity: area.swac_opacities.opacity * factor,
+                fillOpacity: area.swac_opacities.fillOpacity * factor
+            });
+            if (visible)
+                area.bringToFront();
+        }
+    }
+
+    /**
      * Draws line between passed points
      * @param {Object} points List of points with Lat-Lon to be connected
      */
