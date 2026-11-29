@@ -10,6 +10,7 @@ export default class Model {
     static requestor = {id: 'Model'};
     static requests = new Map();
     static store = new Map();
+    static separateStores = 0; // Number of requests that used their own store
 
     /**
      * Loads data (single or multiple) from the resource.
@@ -64,6 +65,11 @@ export default class Model {
             if (dataRequest.autoAdaptJson) {
                 dataRequest.storeId += 'autoAdaptJson=true';
                 dataRequest.requestId += 'autoAdaptJson=true';
+            }
+            // Keep sets of requests without component away from the sets of components
+            if (dataRequest.separateStore) {
+                dataRequest.storeId += 'separateStore=' + dataRequest.separateStore;
+                dataRequest.requestId += 'separateStore=' + dataRequest.separateStore;
             }
 
             // Calculate fromWheres for lazy loading
@@ -151,6 +157,110 @@ export default class Model {
             });
 
         });
+    }
+
+    /**
+     * Loads sets without adding them to a component. The sets are not kept in
+     * the central store, so this can be used for many different requests.
+     *
+     * @param {DataRequest} dataRequest Object containing the request data
+     * @returns {Promise<WatchableSet[]>} Promise that resolves to the delivered sets
+     */
+    static async loadSets(dataRequest) {
+        dataRequest.separateStore = ++Model.separateStores;
+        try {
+            let source = await Model.load(dataRequest);
+            // Object.values skips the gaps between the ids
+            return Object.values(source.getSets());
+        } finally {
+            delete Model.store[dataRequest.storeId];
+            Model.requests.delete(dataRequest.requestId);
+        }
+    }
+
+    /**
+     * Loads the first and the last timepoint available at a datasource. Only one
+     * set is requested for each of them. Sources that ignore order and size
+     * (like static json files) are supported, because all delivered sets are checked.
+     *
+     * @param {DataRequest} dataRequest Request for the datasource, filters in fromWheres are respected
+     * @param {String} tsAttr Name of the attribute with the time information
+     * @returns {Promise<Object>} Promise that resolves to {start: Date, end: Date}
+     * or null if the datasource contains no sets with time information
+     */
+    static async loadTimeBounds(dataRequest, tsAttr = 'ts') {
+        let first = await Model.loadSets(Model.createTimeRequest(dataRequest, {order: tsAttr + ',ASC', size: 1}));
+        // Sets without time information are last on ascending order
+        let bounds = Model.getTimeBounds(first, tsAttr);
+        // A source that delivers more than requested has delivered all its sets
+        if (!bounds || first.length > 1)
+            return bounds;
+        // On descending order sets without time information would be first
+        let last = await Model.loadSets(Model.createTimeRequest(dataRequest, {order: tsAttr + ',DESC', size: 1}, [tsAttr + ',nis']));
+        return Model.getTimeBounds(first.concat(last), tsAttr);
+    }
+
+    /**
+     * Creates a request for the same datasource, that keeps its filters but uses
+     * other values for the order and number of the sets.
+     *
+     * @param {DataRequest} dataRequest Request to take the datasource from
+     * @param {Object} wheres Values to use (e.g. order and size)
+     * @param {String[]} filters Filters to add
+     * @returns {DataRequest} New request
+     */
+    static createTimeRequest(dataRequest, wheres, filters = []) {
+        let fromWheres = Object.assign({}, dataRequest.fromWheres);
+        for (let curWhere of ['order', 'size', 'page', 'countonly', 'unique'])
+            delete fromWheres[curWhere];
+        if (filters.length > 0)
+            fromWheres.filter = (fromWheres.filter ? [fromWheres.filter] : []).concat(filters).join('&filter=');
+        return {
+            fromName: dataRequest.fromName,
+            fromHeaders: dataRequest.fromHeaders,
+            fromWheres: Object.assign(fromWheres, wheres),
+            idAttr: dataRequest.idAttr
+        };
+    }
+
+    /**
+     * Calculates the first and the last timepoint of the given sets.
+     *
+     * @param {Object[]} sets Sets to check
+     * @param {String} tsAttr Name of the attribute with the time information
+     * @returns {Object} {start: Date, end: Date} or null if no set has time information
+     */
+    static getTimeBounds(sets, tsAttr = 'ts') {
+        let start = null;
+        let end = null;
+        for (let curSet of sets) {
+            let date = Model.getSetDate(curSet, tsAttr);
+            if (!date)
+                continue;
+            if (!start || date < start)
+                start = date;
+            if (!end || date > end)
+                end = date;
+        }
+        return start ? {start: start, end: end} : null;
+    }
+
+    /**
+     * Gets the timepoint of a set.
+     *
+     * @param {Object} set Set to get the timepoint from
+     * @param {String} tsAttr Name of the attribute with the time information
+     * @returns {Date} Timepoint or null if the set has no valid time information
+     */
+    static getSetDate(set, tsAttr = 'ts') {
+        let ts = set ? set[tsAttr] : null;
+        if (ts === null || typeof ts === 'undefined' || ts === '')
+            return null;
+        // Database style (2025-06-30 12:04:17) to ISO style
+        if (typeof ts === 'string')
+            ts = ts.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T');
+        let date = new Date(ts);
+        return isNaN(date.getTime()) ? null : date;
     }
 
     /**

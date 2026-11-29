@@ -4,7 +4,7 @@
     bottom: 0px;
     z-index: 9999;
     display: inline-grid;
-    grid-template-columns: 150px auto 150px;
+    grid-template-columns: minmax(150px, max-content) auto minmax(150px, max-content);
     width: 100%;
     background: #4d4444;
     color: #ffffff;

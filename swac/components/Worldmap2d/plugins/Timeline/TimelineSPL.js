@@ -1,6 +1,7 @@
 import SWAC from '../../../../swac.js';
 import Plugin from '../../../../Plugin.js';
 import Msg from '../../../../Msg.js';
+import Model from '../../../../Model.js';
 
 export default class TimelineSPL extends Plugin {
     constructor(options = {}) {
@@ -14,9 +15,17 @@ export default class TimelineSPL extends Plugin {
             desc: 'Default template for Timeline',
         };
 
+        // Note what the administrator configured, all other values depend on the data
+        this.configured = {
+            startTS: !!options.startTS,
+            endTS: !!options.endTS,
+            animationStepSize: !!options.animationStepSize,
+            animationTimeRange: !!options.animationTimeRange
+        };
+
         this.desc.opts[0] = {
             name: "startTS",
-            desc: "Date and time the timeline starts with"
+            desc: "Date and time the timeline starts with. If not set, the first timepoint of the datasource is used."
         };
         if (!options.startTS) {
             this.options.startTS = new Date();
@@ -25,7 +34,7 @@ export default class TimelineSPL extends Plugin {
 
         this.desc.opts[1] = {
             name: "endTS",
-            desc: "Date and time the timeline ends with"
+            desc: "Date and time the timeline ends with. If not set, the last timepoint of the datasource is used."
         };
         if (!options.endTS)
             this.options.endTS = new Date();
@@ -39,14 +48,14 @@ export default class TimelineSPL extends Plugin {
 
         this.desc.opts[3] = {
             name: "outOfTimeOpacity",
-            desc: "Sets the opacity of markers that are out of the time range."
+            desc: "Sets the opacity of markers that are out of the time range. For areas around locations the value is the opacity in relation to the areas that are in the time range."
         };
         if (!options.outOfTimeOpacity)
             this.options.outOfTimeOpacity = 0.0;
 
         this.desc.opts[4] = {
             name: "animationStepSize",
-            desc: "Size of one step in seconds when playing the timeline animation"
+            desc: "Size of one step in seconds when playing the timeline animation. If not set, one day or, when the data covers only a short time, a hundredth of the timeline is used."
         };
         if (!options.animationStepSize)
             this.options.animationStepSize = 60 * 60 * 24;
@@ -60,21 +69,60 @@ export default class TimelineSPL extends Plugin {
 
         this.desc.opts[6] = {
             name: "animationTimeRange",
-            desc: "Timerange around the actual shown date from which sets should be shown."
+            desc: "Timerange in seconds around the actual shown date from which sets should be shown. If not set, one day or, when the data covers only a short time, a hundredth of the timeline is used."
         };
         if (!options.animationTimeRange)
             this.options.animationTimeRange = 60 * 60 * 24;
 
+        this.desc.opts[7] = {
+            name: "loadTimepoints",
+            desc: "If true only the data of the chosen timepoint is loaded from the datasource of the map and replaces the data shown before. Use this for data with many datasets per timepoint (e.g. raster data). If there is no data for the chosen time, the nearest available timepoint is shown. Buttons for the previous and the next available timepoint are shown instead of the play button. At start the map should load the datasets of one timepoint (e.g. WHERE order=ts,DESC AND size=4489). The datasource must support the parameter unique (like SmartData) or deliver all datasets (like json files). Timepoints are distinguished by seconds.",
+            example: true
+        };
+        if (!options.loadTimepoints)
+            this.options.loadTimepoints = false;
+
+        this.desc.funcs[0] = {
+            name: 'loadTimepoint',
+            desc: 'Loads the data of the available timepoint next to the given date. Needs the option loadTimepoints.',
+            params: [
+                {
+                    name: 'date',
+                    desc: 'Date to show data from',
+                    type: 'Date'
+                }
+            ]
+        };
+        this.desc.funcs[1] = {
+            name: 'loadNeighbourTimepoint',
+            desc: 'Loads the data of the previous or next available timepoint. Needs the option loadTimepoints.',
+            params: [
+                {
+                    name: 'direction',
+                    desc: '1 for the next, -1 for the previous timepoint',
+                    type: 'Number'
+                }
+            ]
+        };
+
         // Attributes for internal usage
-        this.date_mark_maping = {};
+        this.timedSets = new Map(); // key = set, value = information about the set
         this.map = null;
+        this.comp = null;
+        this.shownDate = null; // Date the sets are filtered for
         this.percentStep = 0;
         this.interval;
+        // Attributes for option loadTimepoints, timepoints are given in seconds
+        this.timepoints = []; // All available timepoints in ascending order
+        this.shownTimepoint = null; // Timepoint of the data on the map
+        this.chosenTimepoint = null; // Last chosen timepoint, its data may still be loading
+        this.loadNo = 0; // Number of the last started loading
     }
 
     init() {
         return new Promise((resolve, reject) => {
-            this.map = this.requestor.parent.swac_comp.viewer;
+            this.comp = this.requestor.parent.swac_comp;
+            this.map = this.comp.viewer;
 
             // Move timeline control on top of map
             let timelineElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline');
@@ -84,8 +132,23 @@ export default class TimelineSPL extends Plugin {
 
             // Register button action
             let playBtn = this.requestor.parent.querySelector('.swac_worldmap2d_playBtn');
-            playBtn.addEventListener('click', this.onTogglePlay.bind(this));
-            timelineElem.addEventListener('click', this.onClickTimeline.bind(this));
+            if (this.options.loadTimepoints) {
+                playBtn.classList.add('swac_dontdisplay');
+                for (let [btnClass, direction] of [['prevBtn', -1], ['nextBtn', 1]]) {
+                    let btn = timelineElem.querySelector('.swac_worldmap2d_' + btnClass);
+                    btn.classList.remove('swac_dontdisplay');
+                    btn.addEventListener('click', (evt) => {
+                        evt.preventDefault();
+                        this.loadNeighbourTimepoint(direction);
+                    });
+                }
+                // Load when the slider is released, not on every movement
+                timelineElem.querySelector('.swac_worldmap2d_timeline_progress').addEventListener('change', this.onClickTimeline.bind(this));
+                this.updateNavigation();
+            } else {
+                playBtn.addEventListener('click', this.onTogglePlay.bind(this));
+                timelineElem.addEventListener('click', this.onClickTimeline.bind(this));
+            }
             let downlBtn = this.requestor.parent.querySelector('.swac_worldmap2d_downloadBtn');
             downlBtn.addEventListener('click', this.onClickDownload.bind(this));
 
@@ -95,17 +158,64 @@ export default class TimelineSPL extends Plugin {
             // Calculate percentage for animation step
             this.percentStep = this.calculateStepSizePercentage();
 
-            // Create CSS rules
-            var style = document.createElement('style');
-            style.innerHTML = '.outoftimeIcon { opacity: ' + this.options.outOfTimeOpacity + '; }';
-            document.head.appendChild(style);
-
             // Set change listener for datetime selector
             let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
             timeInfoElem.addEventListener('change', this.onDateTimeChanged.bind(this));
 
+            // The plugin is loaded before the data of the map
+            let mapId = this.requestor.parent.id;
+            let onDataLoaded = this.onDataLoaded.bind(this);
+            document.addEventListener('swac_' + mapId + '_complete', onDataLoaded);
+            document.addEventListener('swac_' + mapId + '_datasource_switched', onDataLoaded);
+
             resolve();
         });
+    }
+
+    /**
+     * Adapts the timeline to the available data, when the data of the map was loaded
+     */
+    async onDataLoaded() {
+        // Nothing to do when the plugin was unloaded
+        if (this.requestor.swac_comp !== this)
+            return;
+        let loaded = this.comp.getTimeBounds(this.options.tsAttr);
+        if (this.options.loadTimepoints) {
+            await this.startLoadTimepoints(loaded);
+            return;
+        }
+        if (this.configured.startTS && this.configured.endTS)
+            return;
+        let available = null;
+        try {
+            available = await this.comp.loadTimeBounds(this.options.tsAttr);
+        } catch (err) {
+            Msg.warn('TimelineSPL', 'Could not get first and last timepoint of the datasource: ' + err, this.requestor);
+        }
+        this.useTimeBounds([loaded, available]);
+    }
+
+    /**
+     * Limits the timeline to the given timepoints. Values set by the administrator are kept.
+     *
+     * @param {Object[]} bounds List of {start: Date, end: Date}, entries may be null
+     */
+    useTimeBounds(bounds) {
+        bounds = bounds.filter(curBounds => curBounds);
+        if (bounds.length === 0)
+            return;
+        if (!this.configured.startTS)
+            this.options.startTS = new Date(Math.min(...bounds.map(curBounds => curBounds.start.getTime())));
+        if (!this.configured.endTS)
+            this.options.endTS = new Date(Math.max(...bounds.map(curBounds => curBounds.end.getTime())));
+        // The default of one day is too large, when the data covers only a short time
+        let seconds = (this.options.endTS.getTime() - this.options.startTS.getTime()) / 1000;
+        for (let curOption of ['animationStepSize', 'animationTimeRange']) {
+            if (!this.configured[curOption] && seconds < this.options[curOption] * 10)
+                this.options[curOption] = Math.max(1, seconds / 100);
+        }
+        this.updateTimeline();
+        this.percentStep = this.calculateStepSizePercentage();
     }
 
     /**
@@ -115,31 +225,39 @@ export default class TimelineSPL extends Plugin {
      * @param {WatchableSet} set Dataset added
      */
     afterAddSet(set, repeateds) {
-        let setDate = new Date(set[this.options.tsAttr]);
+        let setDate = Model.getSetDate(set, this.options.tsAttr);
 
-        if (setDate < this.options.startTS) {
-            this.options.startTS = setDate;
-            this.updateTimeline();
+        // When loading single timepoints the timeline covers all available timepoints
+        if (setDate && !this.options.loadTimepoints) {
+            if (setDate < this.options.startTS) {
+                this.options.startTS = setDate;
+                this.updateTimeline();
+            }
+
+            if (setDate > this.options.endTS) {
+                this.options.endTS = setDate;
+                this.updateTimeline();
+            }
         }
 
-        if (setDate > this.options.endTS) {
-            this.options.endTS = setDate;
-            this.updateTimeline();
-        }
+        // A set can have a marker, an area around its location or both
+        let marker = this.comp.markers[set.swac_fromName]?.[set.id];
+        marker?._icon?.setAttribute('uk-tooltip', set.id);
 
-        let marker = this.requestor.parent.swac_comp.markers[set.swac_fromName][set.id];
+        // Remember for efficent access on timeline change
+        let timedSet = {set: set, date: setDate, marker: marker, visible: true};
+        this.timedSets.set(set, timedSet);
+        if (this.shownDate)
+            this.updateVisibility(timedSet);
+    }
 
-        let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
-
-        if (timeInfoElem.value && (setDate < this.options.startTS || setDate > this.options.endTS)) {
-            marker._icon.classList.add('outoftimeIcon');
-            marker._shadow.style['opacity'] = 0.0;
-        }
-        marker._icon.setAttribute('uk-tooltip', set.id);
-        // Add to date_mark_maping (for efficent access on timeline change)
-        if (!this.date_mark_maping[set.swac_fromName])
-            this.date_mark_maping[set.swac_fromName] = [];
-        this.date_mark_maping[set.swac_fromName].push({date: setDate, marker: marker});
+    /**
+     * Forgets a removed set
+     *
+     * @param {WatchableSet} set Dataset removed
+     */
+    afterRemoveSet(set) {
+        this.timedSets.delete(set);
     }
 
     /**
@@ -172,14 +290,18 @@ export default class TimelineSPL extends Plugin {
 
     /**
      * Reaction to changes in the datetime input field. Executes a change of viewd data
-     * 
+     *
      */
     onDateTimeChanged(evt) {
         evt.preventDefault();
         let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
         let date = new Date(timeInfoElem.value);
+        // Input is incomplete
+        if (isNaN(date.getTime()))
+            return;
         this.showDataFrom(date);
-        this.updateTimepointer(date);
+        if (!this.options.loadTimepoints)
+            this.updateTimepointer(date);
     }
 
     /**
@@ -204,30 +326,26 @@ export default class TimelineSPL extends Plugin {
      */
     onClickDownload(evt) {
         evt.preventDefault();
-        let date = this.calcDateFromTimeline()
-        let sd = date.getTime() - (this.options.animationTimeRange * 1000);
-        let ed = date.getTime() + (this.options.animationTimeRange * 1000);
+        let date = this.options.loadTimepoints && this.shownTimepoint !== null
+                ? new Date(this.shownTimepoint * 1000) : this.calcDateFromTimeline();
 
         let data = [];
-        for (let curSource in this.date_mark_maping) {
-            this.date_mark_maping[curSource].forEach((d) => {
-                let time = d.date.getTime();
-                if (sd < time && time < ed) {
-                    data.push(d.marker.feature.set.set_json);
-                }
-            });
+        for (let curTimedSet of this.timedSets.values()) {
+            // When loading single timepoints, there are only sets of the shown timepoint
+            if (this.options.loadTimepoints || this.isInTimeRange(curTimedSet, date))
+                data.push(curTimedSet.set.toObject());
         }
 
-        let dataURL = 'data:application/json,' + data;
-        var link = document.createElement('a');
+        let link = document.createElement('a');
         let month = ('0' + (date.getMonth() + 1)).slice(-2);
         let day = ('0' + date.getDate()).slice(-2);
         let filename = date.getFullYear() + '_' + month + '_' + day;
         link.download = filename + '_timedata.json';
-        link.href = dataURL;
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: 'application/json'}));
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        URL.revokeObjectURL(link.href);
     }
 
     /**
@@ -254,6 +372,9 @@ export default class TimelineSPL extends Plugin {
         let startTS = this.options.startTS.getTime();
         let endTS = this.options.endTS.getTime();
         let diff = endTS - startTS;
+        // There is only one timepoint
+        if (diff <= 0)
+            return 100;
         // Calculate percentage from seconds stepSize and milliseconds diff
         return (this.options.animationStepSize * 1000) / diff * 100;
     }
@@ -264,63 +385,134 @@ export default class TimelineSPL extends Plugin {
      * @param {Date} date Date to show data from
      */
     showDataFrom(date) {
-        // Get data
-        let sd = date.getTime() - (this.options.animationTimeRange * 1000);
-        let ed = date.getTime() + (this.options.animationTimeRange * 1000);
+        if (this.options.loadTimepoints) {
+            this.loadTimepoint(date);
+            return;
+        }
+        this.shownDate = date;
 
         let sets = 0;
-        for (let curSource in this.date_mark_maping) {
-            this.date_mark_maping[curSource].forEach(async (d) => {
-                let time = d.date.getTime();
-                if (sd < time && time < ed) {
-                    // In range
-                    d.marker._icon.classList.remove('outoftimeIcon');
-                    d.marker._shadow.style['opacity'] = 100.0;
-                    sets++;
-                } else {
-                    // out of range
-                    d.marker._icon.classList.add('outoftimeIcon');
-                    d.marker._shadow.style['opacity'] = 0.0;
-                }
+        for (let curTimedSet of this.timedSets.values()) {
+            if (this.updateVisibility(curTimedSet))
+                sets++;
+        }
+        this.updateModelFiles(date);
+
+        // Set time and sets info
+        this.showInfo(date, sets,
+                new Date(date.getTime() - this.options.animationTimeRange * 1000),
+                new Date(date.getTime() + this.options.animationTimeRange * 1000));
+    }
+
+    /**
+     * Checks if a set is in the time range around a date
+     *
+     * @param {Object} timedSet Information about the set
+     * @param {Date} date Date to check for
+     * @returns {Boolean} true if the set is in time range
+     */
+    isInTimeRange(timedSet, date) {
+        return timedSet.date !== null
+                && Math.abs(timedSet.date.getTime() - date.getTime()) < this.options.animationTimeRange * 1000;
+    }
+
+    /**
+     * Shows or hides marker and area of a set depending on the shown date
+     *
+     * @param {Object} timedSet Information about the set
+     * @returns {Boolean} true if the set is visible
+     */
+    updateVisibility(timedSet) {
+        let visible = this.isInTimeRange(timedSet, this.shownDate);
+        if (timedSet.visible === visible)
+            return visible;
+        timedSet.visible = visible;
+        if (timedSet.marker)
+            this.setMarkerVisible(timedSet, visible);
+        this.comp.setLocationAreaVisible(timedSet.set, visible, this.options.outOfTimeOpacity);
+        return visible;
+    }
+
+    /**
+     * Shows or hides the marker of a set. Using the opacity of the marker keeps
+     * it hidden when its icon is changed (e.g. on recoloring).
+     *
+     * @param {Object} timedSet Information about the set
+     * @param {Boolean} visible true to show the marker
+     */
+    setMarkerVisible(timedSet, visible) {
+        let marker = timedSet.marker;
+        // Remember original values
+        if (!timedSet.markerStyle)
+            timedSet.markerStyle = {opacity: marker.options.opacity, fillOpacity: marker.options.fillOpacity};
+        if (marker.setOpacity) {
+            marker.setOpacity(visible ? timedSet.markerStyle.opacity : this.options.outOfTimeOpacity);
+        } else if (marker.setStyle) {
+            // Circle markers
+            marker.setStyle(visible ? timedSet.markerStyle : {
+                opacity: this.options.outOfTimeOpacity,
+                fillOpacity: this.options.outOfTimeOpacity
             });
         }
+    }
 
+    /**
+     * Loads and removes model files with time information depending on the date
+     *
+     * @param {Date} date Date to show
+     */
+    updateModelFiles(date) {
         // Get modelFiles with time info
-        for (let curModel of this.requestor.parent.swac_comp.options.modelFiles) {
+        for (let curModel of this.comp.options.modelFiles) {
             // Get start time object
             let msd = new Date(curModel.swac_from).getTime();
             let med = new Date(curModel.swac_until).getTime();
             if (msd <= date.getTime() && med >= date.getTime()) {
                 // In range
-                this.requestor.parent.swac_comp.loadModelFile(curModel);
+                this.comp.loadModelFile(curModel);
             } else {
                 // out of range
-                this.requestor.parent.swac_comp.removeModelFile(curModel.name);
+                this.comp.removeModelFile(curModel.name);
             }
         }
+    }
 
-
+    /**
+     * Shows information about the shown time and sets
+     *
+     * @param {Date} date Shown date
+     * @param {Number} sets Number of shown sets
+     * @param {Date} from Start of the time range of the shown sets
+     * @param {Date} until End of the time range of the shown sets
+     */
+    showInfo(date, sets, from, until) {
         // Set time info
         let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
-        let diff = date.getTimezoneOffset() * -1;
-        date = new Date(date.getTime() + diff * 60000);
-        let isodate = date.toISOString();
-        let lastdd = isodate.lastIndexOf(':');
-        isodate = isodate.substring(0, lastdd);
-        timeInfoElem.value = isodate;
+        timeInfoElem.value = this.formatDate(date).slice(0, -3);
 
         // Set sets info
         let setscountElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_setscount');
         setscountElem.innerHTML = sets;
         let setsfromElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_setsfrom');
-        setsfromElem.innerHTML = new Date(sd).toLocaleString();
+        setsfromElem.innerHTML = from.toLocaleString();
         let setsuntilElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_setsuntil');
-        setsuntilElem.innerHTML = new Date(ed).toLocaleString();
+        setsuntilElem.innerHTML = until.toLocaleString();
+    }
+
+    /**
+     * Formats a date in local time, as used in input fields and filters
+     *
+     * @param {Date} date Date to format
+     * @returns {String} Date formated as YYYY-MM-DDTHH:mm:ss
+     */
+    formatDate(date) {
+        let diff = date.getTimezoneOffset() * -1;
+        return new Date(date.getTime() + diff * 60000).toISOString().slice(0, 19);
     }
 
     /**
      * Updates the value of the timepointer with the corosponding value to the given date
-     * 
+     *
      * @param {Date} date Date to show on timeline
      */
     updateTimepointer(date) {
@@ -328,34 +520,258 @@ export default class TimelineSPL extends Plugin {
         let endTS = this.options.endTS.getTime();
         let diffTS = (endTS - startTS);
         let curTS = date.getTime() - startTS;
-        let percentage = curTS / diffTS * 100;
+        let percentage = diffTS > 0 ? curTS / diffTS * 100 : 100;
         let timelineElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_progress');
         timelineElem.value = percentage;
     }
 
     /**
      * Updates the value of the timeline with the corosponding values of the option startTS and endTS
-     * 
+     *
      */
     updateTimeline() {
         // Set information of start and endTS
-        let startTSelem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_startTS');
-        startTSelem.innerHTML = this.options.startTS;
-        SWAC.lang.translateFormatLocale(startTSelem);
-        let endTSelem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_endTS');
-        endTSelem.innerHTML = this.options.endTS;
-        SWAC.lang.translateFormatLocale(endTSelem);
+        for (let curOption of ['startTS', 'endTS']) {
+            let elem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_' + curOption);
+            elem.innerHTML = this.options[curOption];
+            // Replace the remembered value, otherwise the old date is shown again on translation
+            elem.setAttribute('swac_lang_localeorig', this.options[curOption]);
+            SWAC.lang.translateFormatLocale(elem.parentElement);
+        }
 
         // Set max and min value for datetime selector
         let timeInfoElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate');
-        let isodate1 = this.options.startTS.toISOString();
-        let lastdd1 = isodate1.lastIndexOf(':');
-        isodate1 = isodate1.substring(0, lastdd1);
-        timeInfoElem.min = isodate1;
-        let isodate2 = this.options.endTS.toISOString();
-        let lastdd2 = isodate2.lastIndexOf(':');
-        isodate2 = isodate2.substring(0, lastdd2);
-        timeInfoElem.max = isodate2;
+        timeInfoElem.min = this.formatDate(this.options.startTS).slice(0, -3);
+        timeInfoElem.max = this.formatDate(this.options.endTS).slice(0, -3);
     }
 
+    /**
+     * Prepares loading of single timepoints: shows the timepoint of the sets loaded
+     * at start and gets the available timepoints from the datasource.
+     *
+     * @param {Object} loaded {start: Date, end: Date} of the loaded sets or null
+     */
+    async startLoadTimepoints(loaded) {
+        if (!loaded) {
+            Msg.warn('TimelineSPL', 'There are no datasets with time information in attribute >'
+                    + this.options.tsAttr + '<. The timeline can not be used.', this.requestor);
+            return;
+        }
+        this.useTimeBounds([loaded]);
+        this.chosenTimepoint = this.toTimepoint(loaded.end);
+        // If more than one timepoint was loaded, only the newest should be shown
+        this.shownTimepoint = this.toTimepoint(loaded.start) === this.chosenTimepoint ? this.chosenTimepoint : null;
+        this.showTimepoint(this.chosenTimepoint);
+
+        this.setLoading(true);
+        try {
+            this.timepoints = await this.loadTimepointList();
+            if (this.timepoints.length > 0) {
+                this.useTimeBounds([{
+                        start: new Date(this.timepoints[0] * 1000),
+                        end: new Date(this.timepoints[this.timepoints.length - 1] * 1000)
+                    }]);
+            }
+        } catch (err) {
+            Msg.error('TimelineSPL', 'Could not get the available timepoints: ' + err, this.requestor);
+        }
+        this.setLoading(false);
+        this.showTimepoint(this.chosenTimepoint);
+        if (this.shownTimepoint === null)
+            await this.loadTimepoint(new Date(this.chosenTimepoint * 1000));
+    }
+
+    /**
+     * Loads the list of all timepoints that are available at the datasource
+     *
+     * @returns {Promise<Number[]>} Timepoints in seconds, in ascending order
+     */
+    async loadTimepointList() {
+        let tsAttr = this.options.tsAttr;
+        let sets = await Model.loadSets(this.createRequest({
+            unique: tsAttr,
+            includes: tsAttr,
+            order: tsAttr + ',ASC'
+        }));
+        let timepoints = new Set();
+        for (let curSet of sets) {
+            let date = Model.getSetDate(curSet, tsAttr);
+            if (!date || (this.configured.startTS && date < this.options.startTS)
+                    || (this.configured.endTS && date > this.options.endTS))
+                continue;
+            timepoints.add(this.toTimepoint(date));
+        }
+        return Array.from(timepoints).sort((a, b) => a - b);
+    }
+
+    /**
+     * Loads the data of the available timepoint next to the given date. The data
+     * shown before is replaced when the new data has arrived.
+     *
+     * @param {Date} date Date to show data from
+     */
+    async loadTimepoint(date) {
+        let timepoint = this.findNearestTimepoint(date.getTime() / 1000);
+        if (timepoint === null)
+            return;
+        // Every choice makes loadings started before obsolete
+        let loadNo = ++this.loadNo;
+        this.chosenTimepoint = timepoint;
+        this.showTimepoint(timepoint);
+        if (timepoint === this.shownTimepoint) {
+            this.setLoading(false);
+            return;
+        }
+
+        this.setLoading(true);
+        try {
+            let tsAttr = this.options.tsAttr;
+            let sets = await Model.loadSets(this.createRequest({}, [tsAttr + ',bt,'
+                        + this.formatDate(new Date(timepoint * 1000)) + ','
+                        + this.formatDate(new Date((timepoint + 1) * 1000))]));
+            // Another timepoint was chosen in the meantime
+            if (loadNo !== this.loadNo)
+                return;
+            // Check again, because sources like static files ignore filters
+            this.replaceSets(sets.filter(curSet => {
+                let setDate = Model.getSetDate(curSet, tsAttr);
+                return setDate && this.toTimepoint(setDate) === timepoint;
+            }));
+            this.shownTimepoint = timepoint;
+        } catch (err) {
+            if (loadNo !== this.loadNo)
+                return;
+            Msg.error('TimelineSPL', 'Could not load data for >' + this.formatDate(new Date(timepoint * 1000))
+                    + '<: ' + err, this.requestor);
+            // The old data is still shown
+            if (this.shownTimepoint !== null)
+                this.chosenTimepoint = this.shownTimepoint;
+        }
+        this.setLoading(false);
+        this.showTimepoint(this.chosenTimepoint);
+    }
+
+    /**
+     * Loads the data of the previous or next available timepoint
+     *
+     * @param {Number} direction 1 for the next, -1 for the previous timepoint
+     */
+    async loadNeighbourTimepoint(direction) {
+        let timepoint = this.findNeighbourTimepoint(direction);
+        if (timepoint !== null)
+            await this.loadTimepoint(new Date(timepoint * 1000));
+    }
+
+    /**
+     * Creates a request for the datasource of the map
+     *
+     * @param {Object} wheres Values for the request
+     * @param {String[]} filters Filters to add to the filters of the map
+     * @returns {DataRequest} Request
+     */
+    createRequest(wheres, filters) {
+        return Model.createTimeRequest({
+            fromName: this.getFromName(),
+            fromWheres: this.comp.options.fromWheres || this.comp.requestor.fromWheres,
+            fromHeaders: this.comp.options.fromHeaders
+        }, wheres, filters);
+    }
+
+    /**
+     * Gets the name of the datasource the timepoints are loaded from
+     *
+     * @returns {String} Name of the maps main datasource
+     */
+    getFromName() {
+        return this.comp.options.fromName || this.comp.requestor.fromName;
+    }
+
+    /**
+     * Replaces the sets shown on the map. Map section, zoom and coloring remain unchanged.
+     *
+     * @param {WatchableSet[]} sets Sets to show
+     */
+    replaceSets(sets) {
+        let source = this.comp.data[this.getFromName()];
+        if (source) {
+            for (let curSet of Object.values(source.getSets()))
+                source.delSet(curSet);
+        }
+        this.comp.addData(this.getFromName(), sets);
+    }
+
+    /**
+     * Gets the timepoint a date belongs to
+     *
+     * @param {Date} date Date
+     * @returns {Number} Timepoint in seconds
+     */
+    toTimepoint(date) {
+        return Math.floor(date.getTime() / 1000);
+    }
+
+    /**
+     * Finds the available timepoint next to the given time
+     *
+     * @param {Number} seconds Time in seconds
+     * @returns {Number} Timepoint in seconds or null if there is none
+     */
+    findNearestTimepoint(seconds) {
+        let nearest = null;
+        for (let curTimepoint of this.timepoints) {
+            if (nearest === null || Math.abs(curTimepoint - seconds) < Math.abs(nearest - seconds))
+                nearest = curTimepoint;
+        }
+        return nearest;
+    }
+
+    /**
+     * Finds the timepoint before or after the last chosen timepoint
+     *
+     * @param {Number} direction 1 for the next, -1 for the previous timepoint
+     * @returns {Number} Timepoint in seconds or null if there is none
+     */
+    findNeighbourTimepoint(direction) {
+        let candidates = this.timepoints.filter(curTimepoint => (curTimepoint - this.chosenTimepoint) * direction > 0);
+        if (candidates.length === 0)
+            return null;
+        return direction > 0 ? candidates[0] : candidates[candidates.length - 1];
+    }
+
+    /**
+     * Shows the given timepoint in the controls of the timeline
+     *
+     * @param {Number} timepoint Timepoint in seconds
+     */
+    showTimepoint(timepoint) {
+        let date = new Date(timepoint * 1000);
+        this.updateTimepointer(date);
+        this.showInfo(date, this.timedSets.size, date, date);
+        this.updateNavigation();
+        if (timepoint === this.shownTimepoint)
+            this.updateModelFiles(date);
+    }
+
+    /**
+     * Enables the controls that can be used for loading timepoints
+     */
+    updateNavigation() {
+        let timelineElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline');
+        for (let [btnClass, direction] of [['prevBtn', -1], ['nextBtn', 1]]) {
+            timelineElem.querySelector('.swac_worldmap2d_' + btnClass).classList
+                    .toggle('uk-disabled', this.findNeighbourTimepoint(direction) === null);
+        }
+        let disabled = this.timepoints.length === 0;
+        timelineElem.querySelector('.swac_worldmap2d_timeline_progress').disabled = disabled;
+        this.requestor.parent.querySelector('.swac_worldmap2d_timeline_viewdate').disabled = disabled;
+    }
+
+    /**
+     * Shows or hides the loading indicator
+     *
+     * @param {Boolean} loading true while loading
+     */
+    setLoading(loading) {
+        this.requestor.parent.querySelector('.swac_worldmap2d_timeline_loading').classList.toggle('swac_dontdisplay', !loading);
+    }
 }
