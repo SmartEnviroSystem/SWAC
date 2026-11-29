@@ -1,6 +1,7 @@
 import View from '../../View.js';
 import forms from './PipelineForms.js';
 import { createPipelineDraft, postPipelineDraft } from './PipelineBackendClient.js';
+import { loadPipelineActions } from './PipelineExecutionAdapter.js';
 
 /**
  * PipelineEditor for SmartMonitoring.
@@ -440,6 +441,7 @@ export default class PipelineEditor extends View {
 
                     this.renderFlow?.();
                     this.renderDetails?.();
+        this.renderPipelineActionForm();
 
                     this.showMessage?.(`Eigenes Skript „${name}“ wurde zur Skriptliste hinzugefügt.`);
                     return;
@@ -537,11 +539,249 @@ export default class PipelineEditor extends View {
         }
     }
 
+    async loadPipelineActionCatalog() {
+        const status = this.$('pipelineActionsStatus');
+
+        try {
+            this.pipelineActions = await loadPipelineActions();
+            this.pipelineActionsError = null;
+
+            if (status) {
+                const names = this.pipelineActions.map(a => a.name);
+                status.textContent =
+                    `Pipeline-Actions geladen (${names.length}): ${names.join(', ')}`;
+            }
+        } catch (error) {
+            this.pipelineActions = [];
+            this.pipelineActionsError = error;
+
+            if (status) {
+                status.textContent =
+                    `Pipeline-Actions konnten nicht geladen werden: ${error.message}`;
+            }
+
+            console.error('PipelineEditor: Pipeline-API:', error);
+        }
+    }
+
+    renderPipelineActionForm() {
+        const host = this.$('pipelineActionPanel');
+        if (!host) return;
+        host.replaceChildren();
+
+        const kind = this.currentStep;
+        if (kind !== 'script') {
+            host.hidden = true;
+            return;
+        }
+        host.hidden = false;
+
+        const tree = (this.pipelineTrees || [])
+            .find(t => t.id === this.activeTreeId);
+        const catalog = this.pipelineActions || [];
+
+        if (!tree || !catalog.length) {
+            host.textContent = 'Keine Pipeline-Actions verfügbar.';
+            return;
+        }
+
+        const allowed = kind === 'source'
+            ? ['ReadData']
+            : kind === 'target'
+                ? ['WriteData']
+                : catalog.map(a => a.name);
+
+        const actions = catalog.filter(a => allowed.includes(a.name));
+
+        if (!actions.length) {
+            host.textContent = 'Passende Backend-Action nicht gefunden.';
+            return;
+        }
+
+        const index = kind === 'script'
+            ? (this.currentScriptIndex || 0) : 0;
+        const key = `${kind}:${index}`;
+
+        tree.data.pipelineExecutionDrafts ||= {};
+        const drafts = tree.data.pipelineExecutionDrafts;
+
+        if (!drafts[key] ||
+            !actions.some(a => a.name === drafts[key].action)) {
+            drafts[key] = {
+                action: kind === 'script' &&
+                    actions.some(a => a.name === 'PythonScript')
+                    ? 'PythonScript' : actions[0].name,
+                params: {}
+            };
+        }
+
+        const title = document.createElement('div');
+        title.className = 'pm-script-subheading';
+        title.textContent = 'Verarbeitung auswählen';
+        host.appendChild(title);
+
+        const selectorField = document.createElement('div');
+        selectorField.className = 'pm-field';
+
+        const selectorLabel = document.createElement('label');
+        selectorLabel.textContent = 'Action auswählen';
+        selectorLabel.htmlFor = 'pipelineActionSelect';
+
+        const selector = document.createElement('select');
+        selector.id = 'pipelineActionSelect';
+
+        actions.forEach(action => {
+            const option = document.createElement('option');
+            option.value = action.name;
+            option.textContent = action.name;
+            selector.appendChild(option);
+        });
+
+        selector.value = drafts[key].action;
+        selector.disabled = kind !== 'script';
+        selectorField.append(selectorLabel, selector);
+        host.appendChild(selectorField);
+
+        const fields = document.createElement('div');
+        host.appendChild(fields);
+
+        const previewTitle = document.createElement('summary');
+        previewTitle.textContent = 'Technische JSON-Vorschau';
+        const technicalDetails = document.createElement('details');
+        technicalDetails.appendChild(previewTitle);
+        host.appendChild(technicalDetails);
+
+        const preview = document.createElement('pre');
+        preview.className = 'pm-custom-code-preview';
+        preview.style.whiteSpace = 'pre-wrap';
+        preview.style.overflowWrap = 'anywhere';
+        technicalDetails.appendChild(preview);
+
+        const note = document.createElement('p');
+        note.className = 'pm-field-help';
+        note.textContent =
+            'Nur lokale Konfiguration. Noch keine Speicherung in PostgreSQL und keine Ausführung.';
+        host.appendChild(note);
+
+        const drawFields = () => {
+            fields.replaceChildren();
+            const draft = drafts[key];
+            const action = actions.find(a => a.name === draft.action);
+
+            const updatePreview = () => {
+                const params = {};
+                try {
+                    const essential = {
+                PythonScript: ['scriptPath', 'parameters', 'timeoutSeconds'],
+                CheckNet: ['url', 'statuscode', 'requestmethod'],
+                CommandExecution: ['command', 'parameter']
+            };
+
+            const paramsToShow = (action.params || []).filter(param =>
+                essential[draft.action]
+                    ? essential[draft.action].includes(param.name)
+                    : param.optional === false
+            );
+
+            for (const param of paramsToShow) {
+                        const raw = draft.params[param.name];
+                        if (raw === undefined || raw.trim() === '') continue;
+
+                        if (param.type === 'int') {
+                            const number = Number(raw);
+                            if (!Number.isSafeInteger(number)) {
+                                throw new Error(param.name + ': ganze Zahl erforderlich');
+                            }
+                            params[param.name] = number;
+                        } else if (param.type === 'json') {
+                            params[param.name] = JSON.parse(raw);
+                        } else {
+                            params[param.name] = raw;
+                        }
+                    }
+
+                    preview.textContent = JSON.stringify({
+                        action: draft.action,
+                        params
+                    }, null, 2);
+                } catch (error) {
+                    preview.textContent =
+                        'Ungültiger Parameter: ' + error.message;
+                }
+            };
+
+            const essential = {
+                PythonScript: ['scriptPath', 'parameters', 'timeoutSeconds'],
+                CheckNet: ['url', 'statuscode', 'requestmethod'],
+                CommandExecution: ['command', 'parameter']
+            };
+
+            const paramsToShow = (action.params || []).filter(param =>
+                essential[draft.action]
+                    ? essential[draft.action].includes(param.name)
+                    : param.optional === false
+            );
+
+            for (const param of paramsToShow) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'pm-field';
+
+                const label = document.createElement('label');
+                label.textContent = param.name +
+                    (param.optional === false ? ' *' : '');
+
+                const input = param.type === 'json'
+                    ? document.createElement('textarea')
+                    : document.createElement('input');
+
+                if (param.type !== 'json') {
+                    input.type = param.type === 'int'
+                        ? 'number' : 'text';
+                    if (param.type === 'int') input.step = '1';
+                } else {
+                    input.rows = 3;
+                    input.placeholder = '{}';
+                }
+
+                input.value = draft.params[param.name] || '';
+                input.addEventListener('input', () => {
+                    draft.params[param.name] = input.value;
+                    updatePreview();
+                });
+
+                wrapper.append(label, input);
+
+                if (param.description) {
+                    const hint = document.createElement('span');
+                    hint.className = 'pm-field-help';
+                    hint.textContent = param.description;
+                    wrapper.appendChild(hint);
+                }
+
+                fields.appendChild(wrapper);
+            }
+
+            updatePreview();
+        };
+
+        selector.addEventListener('change', () => {
+            drafts[key] = {
+                action: selector.value,
+                params: {}
+            };
+            drawFields();
+        });
+
+        drawFields();
+    }
+
     async loadData() {
         await this.loadAvailableTables();
         await this.loadExistingJobs();
         await this.loadJobParams();
         await this.loadActionDescriptions();
+        await this.loadPipelineActionCatalog();
+        this.renderPipelineActionForm();
         await this.initializeVisualModel();
     }
 
@@ -1805,6 +2045,7 @@ export default class PipelineEditor extends View {
 
         // Details und Flow im neuen Schritt aktualisieren
         this.renderDetails?.();
+        this.renderPipelineActionForm();
         this.renderFlow?.();
     }
 
