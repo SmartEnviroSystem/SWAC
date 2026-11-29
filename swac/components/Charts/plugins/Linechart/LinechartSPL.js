@@ -79,8 +79,15 @@ export default class LinechartSPL extends Plugin {
         }
 
         // Add x value
-        if (!this.chart.config._config.data.labels.includes(set[comp.options.xAxisAttrName]))
-            this.chart.config._config.data.labels.push(set[comp.options.xAxisAttrName]);
+        // A Set instead of searching the whole label list for every dataset,
+        // rebuilt when the list was changed elsewhere (e.g. a removed dataset)
+        let labels = this.chart.config._config.data.labels;
+        if (!this.labelSet || this.labelSet.size !== labels.length)
+            this.labelSet = new Set(labels);
+        if (!this.labelSet.has(set[comp.options.xAxisAttrName])) {
+            this.labelSet.add(set[comp.options.xAxisAttrName]);
+            labels.push(set[comp.options.xAxisAttrName]);
+        }
 
         // Calculate color for dataset useing datadescription component
         let col = 'gray';
@@ -138,7 +145,14 @@ export default class LinechartSPL extends Plugin {
                 this.chart.data.datasets.push(odesc);
             }
         }
-        this.chart.update();
+        // Redraw once per frame, not once per dataset (thousands of datasets would block the page)
+        if (!this.updatePending) {
+            this.updatePending = true;
+            requestAnimationFrame(() => {
+                this.updatePending = false;
+                this.chart.update();
+            });
+        }
     }
 
     /**
