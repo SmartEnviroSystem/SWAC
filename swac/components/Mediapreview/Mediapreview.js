@@ -104,6 +104,10 @@ export default class Mediapreview extends View {
             selc: '.swac_mediapreview_timeaxis_start',
             desc: 'Element for the time of the first medium. .swac_mediapreview_timeaxis_end for the time of the last medium.'
         };
+        this.desc.optPerTpl[16] = {
+            selc: '.swac_mediapreview_timetoggle',
+            desc: 'Button that shows or hides the navigation by time. Only shown when the media are navigated by timestamp.'
+        };
         this.desc.reqPerSet[0] = {
             name: 'id',
             desc: 'The attribute id is required for the component to work properly.'
@@ -223,7 +227,9 @@ export default class Mediapreview extends View {
         this.desc.opts[12] = {
             name: "timeNavigation",
             desc: "If true and the media have timestamps, a timepoint can be chosen, "
-                    + "the pages can be jumped by time and a time axis shows the shown page."
+                    + "the pages can be jumped by time and a time axis shows the shown page. "
+                    + "If false, the navigation by time is hidden at the beginning. "
+                    + "It can be shown with the button, if timeNavigationToggle is true."
         };
         if (options.timeNavigation === undefined)
             this.options.timeNavigation = true;
@@ -246,6 +252,12 @@ export default class Mediapreview extends View {
         };
         if (!options.pagePlaySpeeds)
             this.options.pagePlaySpeeds = [1000, 2000, 5000, 10000];
+        this.desc.opts[16] = {
+            name: "timeNavigationToggle",
+            desc: "If true, a button in the navigation shows or hides the navigation by time."
+        };
+        if (options.timeNavigationToggle === undefined)
+            this.options.timeNavigationToggle = true;
 
         this.desc.events[0] = {
             name: 'swac_REQUESTOR_ID_mediapreview_play',
@@ -349,6 +361,20 @@ export default class Mediapreview extends View {
             name: 'togglePlay',
             desc: 'Starts or stops playing the pages.'
         };
+        this.desc.funcs[10] = {
+            name: 'toggleTimeNavigation',
+            desc: 'Shows or hides the navigation by time.',
+            params: [
+                {
+                    name: 'show',
+                    desc: 'true to show, false to hide, without value the navigation by time is switched'
+                }
+            ],
+            returns: {
+                desc: 'Promise that resolves when the navigation by time is shown or hidden.',
+                type: 'Promise'
+            }
+        };
 
         // Load language file for mediacode
         SWAC.lang.loadTranslationFile('../swac/components/Mediaplayer/langs/mediacode', 'Mediacode');
@@ -381,6 +407,9 @@ export default class Mediapreview extends View {
         this.baseWheres = {};       // WHERE clause from the declaration
         // Navigation by time
         this.timeRange = null;      // {start, end} time of the first and last medium in milliseconds
+        this.timeRangeLoaded = false;   // True when loading the time range was tried
+        this.timeNavInitialized = false;
+        this.timeNavVisible = this.options.timeNavigation;
         this.timeMsg = '';          // Message of the navigation by time
         this.axisWidth = 0;         // Width the labels of the time axis were created for
         // Playing the pages
@@ -464,6 +493,9 @@ export default class Mediapreview extends View {
                 button.addEventListener('click', this.onUserNavigation.bind(this, buttons[curName]));
         }
         this.initPlay(nav);
+        let timeToggle = nav.querySelector('.swac_mediapreview_timetoggle');
+        if (timeToggle)
+            timeToggle.addEventListener('click', () => this.toggleTimeNavigation());
 
         try {
             await this.navigator.detect();
@@ -474,7 +506,7 @@ export default class Mediapreview extends View {
         }
         nav.classList.remove('swac_dontdisplay');
         this.loadTotals();
-        if (this.options.timeNavigation)
+        if (this.timeNavVisible)
             await this.initTimeNavigation();
         await this.firstPage();
     }
@@ -506,13 +538,15 @@ export default class Mediapreview extends View {
      */
     async initTimeNavigation() {
         let timenav = this.requestor.querySelector('.swac_mediapreview_timenav');
-        if (!timenav)
+        if (!timenav || this.timeNavInitialized)
             return;
+        this.timeNavInitialized = true;
         try {
             this.timeRange = await this.navigator.loadRange();
         } catch (e) {
             Msg.error('Mediapreview', 'Could not load the time range: ' + e, this.requestor);
         }
+        this.timeRangeLoaded = true;
         if (!this.timeRange)
             return;
 
@@ -564,6 +598,19 @@ export default class Mediapreview extends View {
         if (endElem)
             endElem.textContent = new Date(this.timeRange.end).toLocaleString();
         window.addEventListener('resize', () => this.updateTimeNavigation());
+    }
+
+    /**
+     * Shows or hides the navigation by time. The time range is loaded when it is shown the first time.
+     *
+     * @param {Boolean} show true to show, false to hide, undefined to switch
+     * @returns {Promise} Resolves when the navigation by time is shown or hidden
+     */
+    async toggleTimeNavigation(show) {
+        this.timeNavVisible = show === undefined ? !this.timeNavVisible : Boolean(show);
+        if (this.timeNavVisible && this.navigator && this.navigator.mode)
+            await this.initTimeNavigation();
+        this.updateNavigation();
     }
 
     /**
@@ -1011,6 +1058,16 @@ export default class Mediapreview extends View {
             let count = this.navigator.withoutTsCount;
             withoutTs.textContent = SWAC.lang.dict.Mediapreview.withoutts + (count !== null ? ' (' + count + ')' : '');
         }
+        let timeToggle = nav.querySelector('.swac_mediapreview_timetoggle');
+        if (timeToggle) {
+            // Only available when the media are navigated by timestamp and have a time range
+            let available = this.navigator.getAttr() === this.options.tsAttr
+                    && (!this.timeRangeLoaded || this.timeRange !== null)
+                    && this.requestor.querySelector('.swac_mediapreview_timenav') !== null;
+            timeToggle.classList.toggle('swac_dontdisplay', !this.options.timeNavigationToggle || !available);
+            timeToggle.classList.toggle('uk-button-primary', this.timeNavVisible);
+            timeToggle.setAttribute('aria-pressed', this.timeNavVisible ? 'true' : 'false');
+        }
         this.updateTimeNavigation();
     }
 
@@ -1023,7 +1080,7 @@ export default class Mediapreview extends View {
         let timenav = this.requestor.querySelector('.swac_mediapreview_timenav');
         if (!timenav || !this.navigator)
             return;
-        let active = this.options.timeNavigation && this.timeRange !== null
+        let active = this.timeNavVisible && this.timeRange !== null
                 && this.navigator.getAttr() === this.options.tsAttr;
         timenav.classList.toggle('swac_dontdisplay', !active);
         if (!active)
