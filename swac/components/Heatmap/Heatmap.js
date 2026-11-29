@@ -371,7 +371,7 @@ export default class Heatmap extends Present {
                         valid = false;
                         break;
                     }
-                    manual.values[Number(input.value).toExponential()] = {
+                    manual.values[String(Number(input.value))] = {
                         col: field.value || field.getAttribute('data-color'),
                         txt: field.getAttribute('data-label')
                     };
@@ -403,7 +403,7 @@ export default class Heatmap extends Present {
                     if (min === max && statistic !== 'minValue')
                         continue;
                     let value = limits[statistic];
-                    let key = value.toExponential();
+                    let key = String(value);
                     if (!definition.values[key]) {
                         definition.values[key] = {
                             col: field.value || field.getAttribute('data-color'),
