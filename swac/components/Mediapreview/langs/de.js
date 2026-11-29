@@ -18,6 +18,7 @@ var Mediapreview_de = {
     goto: 'Gehe zu',
     playpages: 'Seiten abspielen / anhalten',
     playspeed: 'Anzeigedauer je Seite',
+    timetoggle: 'Zeitnavigation ein- / ausblenden',
     beforefirst: 'Der Zeitpunkt liegt vor dem ersten Medium.',
     afterlast: 'Der Zeitpunkt liegt nach dem letzten Medium.'
 };
