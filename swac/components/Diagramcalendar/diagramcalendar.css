@@ -770,6 +770,16 @@
     }
 }
 
+/* ---------- Umgerechnete Messwerte (z. B. ×10 gespeicherte Temperatur) ---------- */
+
+.cal-factor {
+    color: var(--cal-muted);
+    font-size: 0.85em;
+    font-weight: 400;
+    font-style: italic;
+    white-space: nowrap;
+}
+
 /* ---------- Konstante Attribute (z. B. Koordinaten, Flags) ---------- */
 
 .cal-summary-constant {

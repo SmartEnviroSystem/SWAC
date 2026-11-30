@@ -76,6 +76,10 @@ export default class Diagramcalendar extends View {
             ['attributeMeta', {}, 'Anzeigename, Einheit, Farbe, feste Skalengrenzen je Attribut (ergänzt calendar-config.js). '
                         + 'Schlüssel "<attribut>" oder "<tabelle>.<attribut>" (gilt nur für diese Tabelle und hat Vorrang).',
                 {co2: {label: 'CO₂', unit: 'ppm', color: '#E69F00', min: 0}}],
+            ['attributeFactors', {}, 'Faktor je Messwert für die Anzeige (gespeicherte Werte bleiben unverändert), z. B. 0.1 für ×10 gespeicherte Temperaturen. '
+                        + 'Überschreibt die Automatik für Temperaturen (Einheit °C oder "temp" im Namen: liegt Min oder Max der ganzen Tabelle außerhalb −30 … 60 °C, gilt 0,1); '
+                        + '1 schaltet sie für diesen Messwert ab. Schlüssel "<attribut>" oder "<tabelle>.<attribut>" (Vorrang).',
+                {inn_temp: 0.1}],
             ['excludeAttrs', null, 'Spaltennamen, die keine Messwerte sind (ersetzt die Standardliste aus calendar-config.js).', ['id', 'unixtime']],
             ['excludePrefixes', null, 'Spalten-Präfixe ohne Messwerte (ersetzt die Standardliste).', ['pos']],
             ['excludeSuffixes', null, 'Spalten-Endungen ohne Messwerte (ersetzt die Standardliste).', ['_id']],
@@ -117,8 +121,12 @@ export default class Diagramcalendar extends View {
             year: 0, month: 0, collection: null, deviceName: '', devices: [],
             available: [], metas: {}, attrs: [], interval: 15,
             lineStyle: 'line', // 'line' oder 'step', gilt gemeinsam für Kalender und Tagesdiagramm
-            latest: null, requestNo: 0, cache: null, view: null
+            latest: null, requestNo: 0, cache: null, view: null,
+            // Anzeige-Faktor je "<tabelle>.<attribut>": {factor, source: 'option'|'auto'|null}, einmal je Sitzung bestimmt
+            factors: {}
         };
+        // Laufende Min/Max-Abrufe je "<tabelle>.<attribut>" (nicht doppelt abfragen)
+        this.factorRequests = {};
         // Tagesdiagramm: interval = gewählte Auflösung (0 = Originaldaten, null = noch nicht gesetzt),
         // extraDays = einzeln nachgeladene Tage, falls der Monatsabruf abgeschnitten war
         this.detail = {date: null, chart: null, interval: null, extraDays: {}};
@@ -546,7 +554,8 @@ export default class Diagramcalendar extends View {
             let swatch = this.el_('span', 'cal-swatch');
             swatch.style.background = meta.color;
             label.title = attr;
-            label.append(input, swatch, document.createTextNode(meta.unit ? meta.label + ' (' + meta.unit + ')' : meta.label));
+            label.append(input, swatch, document.createTextNode(meta.unit ? meta.label + ' (' + meta.unit + ')' : meta.label),
+                    this.factorHintElem(attr, ' · '));
             fragment.appendChild(label);
         }
         this.el.attrs.replaceChildren(fragment);
@@ -722,6 +731,80 @@ export default class Diagramcalendar extends View {
         this.loadAndRender();
     }
 
+    /*
+     * Anzeige-Faktoren der gewählten Messwerte (z. B. inn_temp ×10 gespeichert -> 0,1).
+     * Option attributeFactors gilt sofort. Nur für Temperaturen ohne Option fragt der Adapter
+     * Min/Max der ganzen Tabelle ab (zwei kleine Abrufe), einmal je Tabelle und Messwert.
+     * Schlägt der Abruf fehl, bleibt der Faktor 1 (Werte wie gespeichert).
+     * @returns {Promise<Object<string, number>>} Faktor je Attribut
+     */
+    ensureFactors(collection, attrs) {
+        let st = this.state, L = this.Logic, overrides = this.options.attributeFactors;
+        let jobs = attrs.map(attr => {
+            let key = collection + '.' + attr;
+            if (st.factors[key])
+                return null;
+            let meta = st.metas[attr];
+            let byOption = L.resolveFactor(attr, meta, collection, overrides, null);
+            if (byOption.source === 'option' || !L.isTemperature(attr, meta)) {
+                st.factors[key] = byOption;
+                return null;
+            }
+            if (!this.factorRequests[key]) {
+                this.factorRequests[key] = this.adapter.fetchMinMax(collection, attr).then(range => {
+                    st.factors[key] = L.resolveFactor(attr, meta, collection, overrides, range);
+                }).catch(err => {
+                    console.warn('Diagramcalendar: Min/Max von ' + key + ' nicht abrufbar, Werte bleiben unverändert.', err);
+                    st.factors[key] = {factor: 1, source: null};
+                }).finally(() => {
+                    delete this.factorRequests[key];
+                });
+            }
+            return this.factorRequests[key];
+        });
+        return Promise.all(jobs).then(() => this.factorsFor(collection, attrs));
+    }
+
+    factorsFor(collection, attrs) {
+        let result = {};
+        for (let attr of attrs) {
+            let f = this.state.factors[collection + '.' + attr];
+            result[attr] = f ? f.factor : 1;
+        }
+        return result;
+    }
+
+    /*
+     * Hinweis neben dem Messwert, z. B. "umgerechnet ÷10", oder '' ohne Umrechnung.
+     */
+    factorHint(attr) {
+        let f = this.state.factors[this.state.collection + '.' + attr];
+        let label = f ? this.Logic.factorLabel(f.factor) : '';
+        return label ? this.t('converted', {factor: label}) : '';
+    }
+
+    factorHintElem(attr, prefix) {
+        let hint = this.factorHint(attr);
+        let elem = this.el_('span', 'cal-factor', hint ? (prefix || '') + hint : '');
+        elem.dataset.attr = attr;
+        let f = this.state.factors[this.state.collection + '.' + attr];
+        if (hint)
+            elem.title = this.t(f.source === 'option' ? 'convertedoption' : 'convertedauto');
+        return elem;
+    }
+
+    /*
+     * Hinweise in der Attributauswahl nachtragen, sobald die Faktoren bekannt sind
+     * (ohne die Auswahl neu aufzubauen, damit der Fokus erhalten bleibt).
+     */
+    updateFactorHints() {
+        for (let elem of this.el.attrs.querySelectorAll('.cal-factor')) {
+            let fresh = this.factorHintElem(elem.dataset.attr, ' · ');
+            elem.textContent = fresh.textContent;
+            elem.title = fresh.title;
+        }
+    }
+
     loadAndRender() {
         let st = this.state;
         if (!st.collection)
@@ -754,15 +837,21 @@ export default class Diagramcalendar extends View {
         this.clearMessage();
         this.setStatus(this.t('loadingperiod', {period: this.currentLabel()}));
 
-        this.adapter.fetchRange(st.collection, attrs, range.from, range.to).then(result => {
+        // Min/Max für die Temperatur-Automatik gleichzeitig mit dem Zeitraum abrufen (≈ 1,3 s je Messwert bei 670 000 Zeilen)
+        let collection = st.collection;
+        Promise.all([
+            this.adapter.fetchRange(collection, attrs, range.from, range.to),
+            this.ensureFactors(collection, attrs)
+        ]).then(([result, factors]) => {
             if (requestNo !== st.requestNo)
                 return;
+            this.updateFactorHints();
             st.cache = {
                 key: key,
-                collection: st.collection,
+                collection: collection,
                 attrs: attrs.join(','),
                 range: range,
-                split: this.Logic.splitByDay(result.records, attrs, this.adapter.getTimeAttr(), this.zone(), this.dataZone()),
+                split: this.Logic.splitByDay(result.records, attrs, this.adapter.getTimeAttr(), this.zone(), this.dataZone(), factors),
                 count: result.records.length,
                 truncated: result.truncated,
                 ms: performance.now() - started
@@ -900,7 +989,8 @@ export default class Diagramcalendar extends View {
             let groupElem = this.el_('div', 'cal-legend-group');
             for (let attr of group.attrs) {
                 let item = this.el_('span', 'cal-legend-item');
-                item.append(this.createLineSample(view.styles[attr]), document.createTextNode(this.state.metas[attr].label));
+                item.append(this.createLineSample(view.styles[attr]), document.createTextNode(this.state.metas[attr].label),
+                        this.factorHintElem(attr, ' · '));
                 groupElem.appendChild(item);
             }
             groupElem.appendChild(this.el_('span', 'cal-legend-range', group.scale
@@ -925,6 +1015,9 @@ export default class Diagramcalendar extends View {
             let card = this.el_('div', 'cal-summary-item');
             card.style.setProperty('--attr-color', meta.color);
             let name = this.el_('div', 'cal-summary-name', meta.label);
+            // Umgerechnete Werte (z. B. ×10 gespeicherte Temperatur) kennzeichnen
+            if (this.factorHint(attr))
+                name.appendChild(this.factorHintElem(attr, ' · '));
             // Konstante Spalten (z. B. Koordinaten, Flags) bleiben auswählbar, werden aber gekennzeichnet
             if (s.min.value === s.max.value) {
                 name.appendChild(this.el_('span', 'cal-summary-constant', ' · ' + this.t('constant')));
@@ -1315,6 +1408,8 @@ export default class Diagramcalendar extends View {
             let card = this.el_('div', 'cal-summary-item');
             card.style.setProperty('--attr-color', meta.color);
             let name = this.el_('div', 'cal-summary-name', meta.label);
+            if (this.factorHint(attr))
+                name.appendChild(this.factorHintElem(attr, ' · '));
             if (ctx.incomplete)
                 name.appendChild(this.el_('span', 'cal-summary-incomplete', ' · ' + this.t('truncated')));
             card.appendChild(name);
@@ -1364,7 +1459,8 @@ export default class Diagramcalendar extends View {
         let attrs = cache.attrs.split(',');
         this.detail.extraDays[key] = 'loading';
         this.adapter.fetchRange(st.collection, attrs, date, this.Logic.addDays(date, 1)).then(result => {
-            this.detail.extraDays[key] = this.Logic.splitByDay(result.records, attrs, this.adapter.getTimeAttr(), this.zone(), this.dataZone());
+            this.detail.extraDays[key] = this.Logic.splitByDay(result.records, attrs, this.adapter.getTimeAttr(), this.zone(), this.dataZone(),
+                    this.factorsFor(st.collection, attrs));
             if (this.detail.date === date)
                 this.renderDetail();
         }).catch(() => {
@@ -1462,7 +1558,8 @@ export default class Diagramcalendar extends View {
                         backgroundColor: this.withAlpha(meta.color, 0.15), fill: '-1'});
                 }
                 datasets.push({
-                    label: meta.unit ? meta.label + ' (' + meta.unit + ')' : meta.label,
+                    label: (meta.unit ? meta.label + ' (' + meta.unit + ')' : meta.label)
+                            + (this.factorHint(attr) ? ' · ' + this.factorHint(attr) : ''),
                     attr: attr, yAxisID: axisId,
                     data: L.toChartPoints(points, maxGap, 'value'),
                     borderColor: meta.color, backgroundColor: meta.color,
