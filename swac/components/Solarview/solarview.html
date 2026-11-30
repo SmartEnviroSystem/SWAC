@@ -1,0 +1,75 @@
+<div class="sv">
+    <!-- Auswahl: Gerät/Standort, Datum, Uhrzeit, Messwerte -->
+    <div class="uk-card uk-card-default uk-card-small uk-card-body sv-controls">
+        <div class="sv-row">
+            <div class="sv-control">
+                <span class="sv-label" swac_lang="Solarview.device">Gerät</span>
+                <span class="sv-device">–</span>
+            </div>
+            <div class="sv-control">
+                <span class="sv-label" swac_lang="Solarview.location">Standort</span>
+                <span class="sv-location">–</span>
+                <button type="button" class="uk-button uk-button-link sv-location-edit" swac_lang="Solarview.change">ändern</button>
+            </div>
+            <form class="sv-control sv-manual" hidden>
+                <label><span swac_lang="Solarview.latitude">Breite</span>
+                    <input class="uk-input uk-form-small sv-lat" type="text" inputmode="decimal" size="10"></label>
+                <label><span swac_lang="Solarview.longitude">Länge</span>
+                    <input class="uk-input uk-form-small sv-lon" type="text" inputmode="decimal" size="10"></label>
+                <button type="submit" class="uk-button uk-button-primary uk-button-small" swac_lang="Solarview.apply">Übernehmen</button>
+                <p class="sv-manual-hint" aria-live="polite"></p>
+            </form>
+        </div>
+        <div class="sv-row">
+            <div class="sv-control">
+                <span class="sv-label" swac_lang="Solarview.date">Datum</span>
+                <div class="sv-date-nav">
+                    <button type="button" class="uk-button uk-button-default uk-button-small sv-prev" uk-icon="chevron-left"></button>
+                    <input class="uk-input uk-form-small sv-date" type="date">
+                    <button type="button" class="uk-button uk-button-default uk-button-small sv-next" uk-icon="chevron-right"></button>
+                    <button type="button" class="uk-button uk-button-default uk-button-small sv-today" swac_lang="Solarview.today">Heute</button>
+                </div>
+            </div>
+            <div class="sv-control sv-control--time">
+                <span class="sv-label"><span swac_lang="Solarview.time">Uhrzeit</span> <output class="sv-time-out">–</output></span>
+                <div class="sv-time-nav">
+                    <input class="uk-range sv-time" type="range" min="0" max="1435" step="5">
+                    <button type="button" class="uk-button uk-button-default uk-button-small sv-now" swac_lang="Solarview.now">Jetzt</button>
+                </div>
+                <p class="sv-time-hint" aria-live="polite" hidden></p>
+            </div>
+            <label class="sv-control sv-control--check">
+                <input class="uk-checkbox sv-compare" type="checkbox" checked>
+                <span swac_lang="Solarview.compare">Vergleichstage</span>
+            </label>
+        </div>
+        <div class="sv-row">
+            <div class="sv-control sv-control--attrs">
+                <span class="sv-label" swac_lang="Solarview.measurements">Messwerte</span>
+                <div class="sv-attrs" role="group"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="sv-message" aria-live="polite" hidden></div>
+
+    <!-- Diagramme und Daten -->
+    <div class="sv-grid">
+        <div class="uk-card uk-card-default uk-card-small uk-card-body sv-card">
+            <h3 class="uk-card-title" swac_lang="Solarview.chartpath">Sonnenbahn: Azimut und Höhe</h3>
+            <div class="sv-chart"><canvas class="sv-chart-path"></canvas></div>
+        </div>
+        <div class="uk-card uk-card-default uk-card-small uk-card-body sv-card">
+            <h3 class="uk-card-title" swac_lang="Solarview.charttime">Sonnenhöhe über die Zeit</h3>
+            <div class="sv-chart"><canvas class="sv-chart-time"></canvas></div>
+        </div>
+        <div class="uk-card uk-card-default uk-card-small uk-card-body sv-card sv-card--data">
+            <h3 class="uk-card-title"><span swac_lang="Solarview.computed">Berechnet</span> <span class="sv-at"></span></h3>
+            <dl class="sv-values sv-computed"></dl>
+            <h3 class="uk-card-title" swac_lang="Solarview.measured">Gemessen</h3>
+            <dl class="sv-values sv-measured"></dl>
+        </div>
+    </div>
+
+    <p class="sv-status uk-text-meta"></p>
+</div>

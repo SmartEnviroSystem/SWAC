@@ -1,0 +1,180 @@
+/* Solarview: Sonnenstand berechnet und gemessen (Gestaltung wie Diagramcalendar, UIkit) */
+
+.sv {
+    --sv-muted: #5b6270;
+    --sv-sun: #E69F00;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sv-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 24px;
+}
+
+.sv-row + .sv-row {
+    margin-top: 10px;
+}
+
+.sv-control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.sv-control--time {
+    flex: 1 1 280px;
+}
+
+.sv-control--check {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+}
+
+.sv-control--attrs {
+    flex: 1 1 100%;
+}
+
+.sv-label {
+    font-size: 0.8rem;
+    color: var(--sv-muted);
+}
+
+.sv-device,
+.sv-location {
+    font-weight: 600;
+}
+
+.sv-location-edit {
+    align-self: flex-start;
+    font-size: 0.8rem;
+}
+
+.sv-manual {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.sv-manual label {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.8rem;
+    color: var(--sv-muted);
+}
+
+.sv-manual-hint,
+.sv-time-hint {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.8rem;
+    color: #b45309;
+}
+
+.sv-date-nav,
+.sv-time-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sv-date {
+    width: auto;
+}
+
+.sv-time {
+    flex: 1;
+}
+
+.sv-time-out {
+    font-weight: 600;
+    color: #1A1A1D;
+}
+
+.sv-attrs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
+
+.sv-attr {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.9rem;
+}
+
+.sv-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+
+.sv-message {
+    padding: 10px 14px;
+    border-left: 4px solid #b45309;
+    background: #fff7ed;
+}
+
+.sv-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(220px, 300px);
+    gap: 12px;
+}
+
+@media (max-width: 1100px) {
+    .sv-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.sv-card .uk-card-title {
+    font-size: 1rem;
+    margin-bottom: 8px;
+}
+
+.sv-chart {
+    position: relative;
+    height: 340px;
+}
+
+.sv-at {
+    font-weight: 400;
+    font-size: 0.85rem;
+    color: var(--sv-muted);
+}
+
+.sv-values {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 4px 12px;
+    margin: 0 0 14px;
+}
+
+.sv-values dt {
+    color: var(--sv-muted);
+    font-weight: 400;
+}
+
+.sv-values dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.sv-values .sv-note {
+    grid-column: 1 / -1;
+    font-size: 0.8rem;
+    color: var(--sv-muted);
+}
+
+.sv-status {
+    margin: 0;
+}
