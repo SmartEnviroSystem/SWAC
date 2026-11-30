@@ -364,6 +364,57 @@
         return {factor: factor, source: factor !== 1 ? 'auto' : null};
     }
 
+    // Benannte HTML-Entities, die in den Sprachdateien von SmartMonitoring vorkommen (z. B. &auml;)
+    const NAMED_ENTITIES = {
+        auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß',
+        amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', deg: '°',
+        sup2: '²', sup3: '³', micro: 'µ', middot: '·', ndash: '–', mdash: '—', euro: '€', shy: ''
+    };
+
+    /*
+     * HTML-Entities in Texten aus der Sprachdatei auflösen, damit sie als Text (textContent,
+     * Chart.js) richtig erscheinen: "Au&szlig;entemperatur" -> "Außentemperatur", "&#8451;" -> "℃".
+     * Unbekannte Entities bleiben stehen.
+     */
+    function decodeEntities(text) {
+        if (typeof text !== 'string' || !text.includes('&'))
+            return text;
+        return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);/g, function (all, code) {
+            if (code[0] === '#') {
+                let n = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+                return Number.isFinite(n) && n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : all;
+            }
+            return Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, code) ? NAMED_ENTITIES[code] : all;
+        });
+    }
+
+    /*
+     * Anzeigename eines Messwerts. Reihenfolge:
+     *   1. label aus der Option attributeMeta der Seite ("<tabelle>.<attr>" vor "<attr>")
+     *   2. Übersetzung aus der Sprachdatei (SWAC: Spaltenname als Schlüssel in app_de.js/app_en.js)
+     *   3. Spaltenname
+     * @param {Function} [translate] z. B. id => SWAC.lang.getTranslationForId(id), liefert Text oder null
+     */
+    function resolveLabel(name, collection, pageMeta, translate) {
+        pageMeta = pageMeta || {};
+        for (let key of [collection + '.' + name, name]) {
+            let entry = pageMeta[key];
+            if (entry && typeof entry.label === 'string' && entry.label.trim() !== '')
+                return entry.label;
+        }
+        let translated = null;
+        if (typeof translate === 'function') {
+            try {
+                translated = translate(name);
+            } catch (e) {
+                translated = null;
+            }
+        }
+        if (typeof translated === 'string' && translated.trim() !== '')
+            return decodeEntities(translated).trim();
+        return name;
+    }
+
     /*
      * Kurzer Hinweis zum Faktor: 0,1 -> "÷10", 10 -> "×10", 1 -> "" (kein Hinweis).
      */
@@ -725,6 +776,8 @@
         autoTemperatureFactor: autoTemperatureFactor,
         resolveFactor: resolveFactor,
         factorLabel: factorLabel,
+        decodeEntities: decodeEntities,
+        resolveLabel: resolveLabel,
         TEMPERATURE_RANGE: TEMPERATURE_RANGE,
         groupByDay: groupByDay,
         reduceByInterval: reduceByInterval,
