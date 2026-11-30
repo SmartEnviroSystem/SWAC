@@ -152,7 +152,7 @@
 
 .sv-values {
     display: grid;
-    grid-template-columns: auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 12px;
     margin: 0 0 14px;
 }
@@ -166,11 +166,15 @@
     margin: 0;
     font-weight: 600;
     text-align: right;
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 
 .sv-values .sv-note {
     grid-column: 1 / -1;
+    white-space: normal;
+    text-align: left;
+    font-weight: 400;
     font-size: 0.8rem;
     color: var(--sv-muted);
 }

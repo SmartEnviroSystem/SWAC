@@ -566,9 +566,10 @@ export default class Solarview extends View {
         for (let attr of st.attrs) {
             let meta = st.metas[attr];
             if (meta.sunKind) {
+                // dunkle Punkte, damit sie sich von der berechneten Linie abheben
                 datasets.push({label: meta.sunKind === 'zenith' ? this.t('measuredelevation', {label: meta.label}) : meta.label,
                     yAxisID: 'el', data: this.measuredElevationSeries(attr).map(p => ({x: p.minute, y: p.elevation})),
-                    borderColor: meta.color, backgroundColor: meta.color, borderWidth: 0, pointRadius: 2.5, showLine: false});
+                    borderColor: '#1A1A1D', backgroundColor: '#1A1A1D', borderWidth: 0, pointRadius: 2.5, showLine: false});
                 continue;
             }
             let unit = meta.unit || meta.label;
@@ -710,9 +711,10 @@ export default class Solarview extends View {
             return;
         }
         let source = {join: 'locationjoin', name: 'locationname', option: 'locationoption'}[loc.source];
-        this.el.status.textContent = this.t('status', {
+        // manuelle Eingabe: ohne Quellenangabe in Klammern (sonst stünde "manuelle Eingabe" doppelt)
+        this.el.status.textContent = this.t(source ? 'status' : 'statusmanual', {
             engine: this.sun.engine, location: loc.name,
-            source: source ? this.t(source, {id: loc.locationId}) : this.t('locationmanual'),
+            source: source ? this.t(source, {id: loc.locationId}) : '',
             lat: this.deg(loc.latitude, 4), lon: this.deg(loc.longitude, 4), zone: this.zone()
         });
     }

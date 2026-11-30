@@ -50,6 +50,7 @@ var Solarview_de = {
     loaderror: 'Daten konnten nicht geladen werden',
     timegap: 'Die Uhrzeit %time% gibt es an diesem Tag nicht (Zeitumstellung), angezeigt wird %shown%.',
     timeoverlap: 'Die Uhrzeit %time% gibt es an diesem Tag zweimal (Zeitumstellung), angezeigt wird die erste (%zone%).',
-    status: 'Sonnenstand: %engine% im Browser · Standort: %location% (%source%) · %lat% N, %lon% O · Zeitzone %zone%'
+    status: 'Sonnenstand: %engine% im Browser · Standort: %location% (%source%) · %lat% N, %lon% O · Zeitzone %zone%',
+    statusmanual: 'Sonnenstand: %engine% im Browser · Standort: %location% · %lat% N, %lon% O · Zeitzone %zone%'
 };
 export default Solarview_de;
