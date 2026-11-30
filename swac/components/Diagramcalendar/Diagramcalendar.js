@@ -74,7 +74,8 @@ export default class Diagramcalendar extends View {
             ['slowIntervalMinutes', 1,'Ab diesem (feineren) Intervall erscheint ein Hinweis auf längere Darstellungszeit.', 1],
             ['startMonth', 'latest', '"latest" (Zeitraum der neuesten Daten), "today" oder "YYYY-MM" (Woche: erste Woche des Monats).', '2026-01'],
             ['attributeMeta', {}, 'Anzeigename, Einheit, Farbe, feste Skalengrenzen je Attribut (ergänzt calendar-config.js). '
-                        + 'Schlüssel "<attribut>" oder "<tabelle>.<attribut>" (gilt nur für diese Tabelle und hat Vorrang).',
+                        + 'Schlüssel "<attribut>" oder "<tabelle>.<attribut>" (gilt nur für diese Tabelle und hat Vorrang). '
+                        + 'Ohne label kommt der Name aus der Sprachdatei der Anwendung (Spaltenname als Schlüssel), sonst der Spaltenname.',
                 {co2: {label: 'CO₂', unit: 'ppm', color: '#E69F00', min: 0}}],
             ['attributeFactors', {}, 'Faktor je Messwert für die Anzeige (gespeicherte Werte bleiben unverändert), z. B. 0.1 für ×10 gespeicherte Temperaturen. '
                         + 'Überschreibt die Automatik für Temperaturen (Einheit °C oder "temp" im Namen: liegt Min oder Max der ganzen Tabelle außerhalb −30 … 60 °C, gilt 0,1); '
@@ -346,8 +347,13 @@ export default class Diagramcalendar extends View {
         st.timeAttr = info.timeAttr;
         st.available = info.measurements;
         st.metas = {};
+        // Anzeigename wie in SmartMonitoring üblich: Spaltenname als Schlüssel in der Sprachdatei (app_de.js/app_en.js),
+        // außer die Seite setzt ein label in attributeMeta; ohne Übersetzung bleibt der Spaltenname
+        let translate = id => SWAC.lang && typeof SWAC.lang.getTranslationForId === 'function' ? SWAC.lang.getTranslationForId(id) : null;
         st.available.forEach((attr, index) => {
-            st.metas[attr] = this.adapter.getAttributeMeta(attr, index, st.collection);
+            let meta = this.adapter.getAttributeMeta(attr, index, st.collection);
+            meta.label = this.Logic.resolveLabel(attr, st.collection, this.options.attributeMeta, translate);
+            st.metas[attr] = meta;
         });
         Msg.hint('Diagramcalendar', 'Tabelle >' + st.collection + '<: Zeitspalte >' + info.timeAttr + '<, Messwerte '
                 + JSON.stringify(info.measurements) + ', ausgelassen ' + JSON.stringify(info.excluded.map(e => e.name + ':' + e.reason)), this.requestor);
