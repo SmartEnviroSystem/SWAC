@@ -153,11 +153,14 @@
 
         /*
          * URL für einen Abruf von Datensätzen.
-         * @param {Object} opts { from, to ('YYYY-MM-DD', to exklusiv), includes: string[], size, order }
+         * @param {Object} opts { from, to ('YYYY-MM-DD', to exklusiv), includes: string[], size, order,
+         *                       filters: string[] (weitere SmartData-Filter, z. B. 'inn_temp,nis') }
          */
         function buildRecordsUrl(collection, opts) {
             opts = opts || {};
             let parts = [];
+            for (let f of opts.filters || [])
+                parts.push('filter=' + f);
             if (opts.from)
                 parts.push('filter=' + timeAttr + ',ge,' + encodeURIComponent(toFilterTime(opts.from, cfg)));
             if (opts.to)
@@ -313,6 +316,26 @@
         }
 
         /*
+         * Minimum und Maximum eines Messwerts über die GANZE Tabelle (für die Temperatur-Automatik).
+         * SmartData kennt kein MIN/MAX; daher zwei kleine Abrufe (je 1 Datensatz, aufsteigend und
+         * absteigend sortiert), gleichzeitig gestartet. Gemessen: rosenheim_th_asi16515 (668 749
+         * Datensätze, kein Index auf inn_temp) ≈ 1,4 s für beide zusammen.
+         * @returns {Promise<{min: number, max: number}|null>} null ohne Werte
+         */
+        async function fetchMinMax(collection, attr) {
+            let one = dir => getJson(buildRecordsUrl(collection, {
+                filters: [encodeURIComponent(attr) + ',nis'], order: encodeURIComponent(attr) + ',' + dir,
+                includes: [attr], size: 1
+            })).then(json => {
+                let rec = (json.records || [])[0];
+                let value = rec ? Number(rec[attr]) : NaN;
+                return Number.isFinite(value) ? value : null;
+            });
+            let [min, max] = await Promise.all([one('ASC'), one('DESC')]);
+            return min === null || max === null ? null : {min: min, max: max};
+        }
+
+        /*
          * Link auf die bestehende SWAC-Diagrammseite, gefiltert auf einen Tag.
          *
          * SWAC (Model.load) hängt filter-Parameter aus der URL an JEDE Komponente der
@@ -344,7 +367,8 @@
             describeCollection: describeCollection,
             fetchAttributes: fetchAttributes,
             fetchRange: fetchRange,
-            fetchLatestTimestamp: fetchLatestTimestamp
+            fetchLatestTimestamp: fetchLatestTimestamp,
+            fetchMinMax: fetchMinMax
         };
     }
 
