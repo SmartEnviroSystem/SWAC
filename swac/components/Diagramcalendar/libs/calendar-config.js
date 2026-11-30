@@ -57,18 +57,41 @@
         numericTypes: ['float4', 'float8', 'int2', 'int4', 'int8', 'numeric', 'double', 'real',
             'integer', 'bigint', 'smallint', 'decimal'],
 
-        // Anzeigename, Einheit, Farbe und optional feste Skalengrenzen (min/max) bekannter Attribute.
+        // Einheit, Farbe und optional feste Skalengrenzen (min/max) bekannter Attribute.
         // Ohne min/max richtet sich die y-Achse nach den Werten des Monats (besser sichtbare Verläufe).
+        // Anzeigenamen stehen NICHT hier, sondern nur in der Sprachdatei der Anwendung
+        // (Spaltenname als Schlüssel, z. B. inn_temp: 'Innentemperatur' in app_de.js).
+        // Einheiten nur, wo sie sicher sind (geprüft an den Wertebereichen, 30.11.2026).
         attributes: {
-            inn_temp: {label: 'Innentemperatur', unit: '°C', color: '#D55E00'},
-            temp1: {label: 'Temperatur 1', unit: '°C', color: '#0072B2'},
-            temp2: {label: 'Temperatur 2', unit: '°C', color: '#009E73'},
-            temp3: {label: 'Temperatur 3', unit: '°C', color: '#CC79A7'},
-            inn_hum: {label: 'Luftfeuchte innen', unit: '%', color: '#56B4E9'},
-            inn_pres: {label: 'Luftdruck innen', unit: 'hPa', color: '#8C564B'},
-            co2: {label: 'CO₂', unit: 'ppm', color: '#E69F00'},
-            pm2_5: {label: 'Feinstaub PM2,5', unit: 'µg/m³', color: '#6A3D9A', min: 0},
-            pm10_0: {label: 'Feinstaub PM10', unit: 'µg/m³', color: '#B15928', min: 0}
+            inn_temp: {unit: '°C', color: '#D55E00'},
+            temp1: {unit: '°C', color: '#0072B2'},
+            temp2: {unit: '°C', color: '#009E73'},
+            temp3: {unit: '°C', color: '#CC79A7'},
+            inn_hum: {unit: '%', color: '#56B4E9'},
+            inn_pres: {unit: 'hPa', color: '#8C564B'},
+            co2: {unit: 'ppm', color: '#E69F00'},
+            pm2_5: {unit: 'µg/m³', color: '#6A3D9A', min: 0},
+            pm10_0: {unit: 'µg/m³', color: '#B15928', min: 0},
+            // rosenheim_th_asi16515 (temp −1 … 39 °C, humidity 14 … 94 %, irradiation −2 … 1405 W/m²;
+            // rain nur Kennzeichen 1, daher ohne Einheit)
+            temp: {unit: '°C', color: '#0072B2'},
+            humidity: {unit: '%', color: '#56B4E9'},
+            irradiation: {unit: 'W/m²', color: '#E69F00'},
+            // rosenheim_th_suntracker: Einstrahlung 0 … 1141 W/m², Temperaturen −11 … 46 °C, Zenitwinkel 23,6 … 93,9°.
+            // inn_hum_*, neigungswinkel_* und spannungssignal_* ohne Einheit (Bereiche passen zu keiner sicheren Einheit)
+            bestrahlung_solms80sh_a: {unit: 'W/m²'},
+            bestrahlung_solms80sh_b: {unit: 'W/m²'},
+            bestrahlung_solms57sh_a: {unit: 'W/m²'},
+            bestrahlung_unkorrigiert_solms80sh_a: {unit: 'W/m²'},
+            bestrahlung_unkorrigiert_solms80sh_b: {unit: 'W/m²'},
+            bestrahlung_unkorrigiert_solms57sh_a: {unit: 'W/m²'},
+            temp_solms80sh_a: {unit: '°C'},
+            temp_solms80sh_b: {unit: '°C'},
+            temp_solms57sh_a: {unit: '°C'},
+            inn_temp_solms80sh_a: {unit: '°C'},
+            inn_temp_solms80sh_b: {unit: '°C'},
+            inn_temp_solms57sh_a: {unit: '°C'},
+            zenith_solms57sh_a: {unit: '°'}
         },
         // Farben für Attribute, die oben nicht beschrieben sind
         fallbackColors: ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#8C564B', '#6A3D9A']

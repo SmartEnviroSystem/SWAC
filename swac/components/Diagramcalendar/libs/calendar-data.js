@@ -243,11 +243,13 @@
             let generic = all[name];
             let specific = collection ? all[collection + '.' + name] : undefined;
             let known = generic || specific ? Object.assign({}, generic, specific) : null;
+            let colors = cfg.fallbackColors || ['#0072B2'];
             if (known) {
                 let unit = known.unit || '';
-                return Object.assign({name: name, label: name, unit: unit, axis: unit || 'attr:' + name}, known, {unit: unit});
+                // Anzeigename: label aus attributeMeta, sonst Spaltenname (Übersetzung setzt die Komponente)
+                return Object.assign({name: name, label: name, unit: unit, axis: unit || 'attr:' + name,
+                    color: colors[(index || 0) % colors.length]}, known, {unit: unit});
             }
-            let colors = cfg.fallbackColors || ['#0072B2'];
             return {name: name, label: name, unit: '', axis: 'attr:' + name, color: colors[(index || 0) % colors.length]};
         }
 
