@@ -2,6 +2,9 @@ import View from '../../View.js';
 import forms from './PipelineForms.js';
 import { createPipelineDraft, postPipelineDraft } from './PipelineBackendClient.js';
 import { loadPipelineActions } from './PipelineExecutionAdapter.js';
+import { listStoredPipelines, getStoredPipeline } from './PipelineStorageClient.js';
+import { mountPipelineBackendWorkbench } from './PipelineBackendWorkbench.js';
+import { isVisualDraft, buildVisualDefinition, readVisualDefinition, persistVisualRecord } from './PipelineVisualStorage.js';
 
 /**
  * PipelineEditor for SmartMonitoring.
@@ -87,6 +90,7 @@ export default class PipelineEditor extends View {
         this.currentFilterIndex = 0;
         this.currentScriptIndex = 0;
         this.backendSubmitting = false;
+        this.visualPersistenceBusy = false;
     }
 
 
@@ -104,6 +108,9 @@ export default class PipelineEditor extends View {
         this.initializeVariables();
         this.initializeUI();
         await this.loadData();
+        this.setupStoredPipelineBrowser();
+        this.setupVisualPersistence();
+        await this.refreshStoredPipelines();
 
         // Initiales Rendern von Flow und Details beim Start erzwingen (behebt das Leerbleiben beim Laden)
         this.renderFlow();
@@ -539,6 +546,292 @@ export default class PipelineEditor extends View {
         }
     }
 
+    // SWAC VisualModel drafts are stored in the SAME SmartData table, but with a
+    // separate, explicitly non-executable schema. SmartDataJobs graphs stay untouched.
+    setupVisualPersistence() {
+        this.$('visualDbCreate')?.addEventListener('click', () => void this.persistVisualTree('POST'));
+        this.$('visualDbUpdate')?.addEventListener('click', () => void this.persistVisualTree('PUT'));
+        this.$('visualDbName')?.addEventListener('change', event => {
+            const tree = (this.pipelineTrees || []).find(t => t.id === this.activeTreeId);
+            if (tree && event.target.value.trim()) {
+                tree.name = event.target.value.trim();
+                this.renderFlow();
+            }
+        });
+        this.syncVisualPersistenceUi();
+    }
+
+    syncVisualPersistenceUi() {
+        const tree = (this.pipelineTrees || []).find(t => t.id === this.activeTreeId);
+        const name = this.$('visualDbName');
+        if (name && tree) name.value = tree.name;
+        const update = this.$('visualDbUpdate');
+        if (update) update.disabled = !tree?.storedVisualId || this.visualPersistenceBusy;
+        const status = this.$('visualDbStatus');
+        if (status) status.textContent = tree?.storedVisualId
+            ? `VisualModel-Entwurf: Datenbank-ID ${tree.storedVisualId} · nicht ausführbar.`
+            : 'Lokaler VisualModel-Baum · noch nicht in PostgreSQL gespeichert.';
+    }
+
+    async persistVisualTree(method) {
+        if (this.visualPersistenceBusy) return;
+        const status = this.$('visualDbStatus');
+        const tree = (this.pipelineTrees || []).find(t => t.id === this.activeTreeId);
+        try {
+            if (!tree) throw new Error('Kein VisualModel-Baum ausgewählt.');
+            const name = this.$('visualDbName')?.value?.trim() || '';
+            const definition = buildVisualDefinition(tree, this.ownScripts || []);
+            if (method === 'PUT' && !tree.storedVisualId) {
+                throw new Error('Dieser Baum wurde noch nicht gespeichert. Bitte zuerst POST verwenden.');
+            }
+            const verb = method === 'PUT' ? `VisualModel-Datenbank-ID ${tree.storedVisualId} aktualisieren?`
+                : 'VisualModel-Entwurf neu in PostgreSQL speichern?';
+            const containsScripts = definition.visualModel.ownScripts.length > 0;
+            const warning = containsScripts
+                ? '\nEigener Python-Code wird als ENTWURF mitgespeichert (nicht bereitgestellt oder ausgeführt).'
+                : '';
+            if (!window.confirm(`${verb}\nQuelle/Filter/Konsolidierung/Skript/Ziel werden als NICHT AUSFÜHRBARER Entwurf gespeichert.${warning}\nBitte keine Geheimnisse in den Parametern ablegen.`)) return;
+            this.visualPersistenceBusy = true;
+            for (const id of ['visualDbCreate', 'visualDbUpdate']) {
+                const button = this.$(id);
+                if (button) button.disabled = true;
+            }
+            if (status) status.textContent = 'SWAC-Entwurf wird in SmartData gespeichert und per GET geprüft...';
+            const saved = await persistVisualRecord({
+                method, name, definition,
+                id: tree.storedVisualId,
+                baseline: tree.storedVisualBaseline
+            });
+            tree.name = saved.name;
+            tree.storedVisualId = Number(saved.id);
+            tree.storedVisualBaseline = {name:saved.name,definition:saved.definition};
+            tree.isDraft = true; // Persisted draft, NOT an executable pipeline.
+            this.renderFlow();
+            await this.refreshStoredPipelines();
+            const select = this.$('storedPipelineSelect');
+            if (select) select.value = String(saved.id);
+            this.syncVisualPersistenceUi();
+            if (status) status.textContent = `Erfolgreich per GET geprüft: VisualModel-Entwurf ID ${saved.id}. Kein Job ausgeführt.`;
+        } catch (error) {
+            if (status) status.textContent = `Speichern fehlgeschlagen: ${error.message}`;
+        } finally {
+            this.visualPersistenceBusy = false;
+            const button = this.$('visualDbCreate');
+            if (button) button.disabled = false;
+            const update = this.$('visualDbUpdate');
+            if (update) update.disabled = !tree?.storedVisualId;
+        }
+    }
+
+    async loadStoredVisualTree(preloaded = null) {
+        const select = this.$('storedPipelineSelect');
+        const status = this.$('storedPipelineStatus');
+        try {
+            if (!preloaded && !select?.value) throw new Error('Bitte eine gespeicherte Pipeline auswählen.');
+            const record = preloaded || await getStoredPipeline(select.value);
+            const parsed = readVisualDefinition(record.definition);
+            // Never replace a local custom script silently with different source code.
+            for (const incoming of parsed.ownScripts) {
+                const existing = (this.ownScripts || []).find(s => s.name === incoming.name);
+                if (existing && (existing.name !== incoming.name || existing.code !== incoming.code ||
+                    String(existing.description || '') !== String(incoming.description || '') ||
+                    String(existing.parameter || '') !== String(incoming.parameter || ''))) {
+                    throw new Error(`Eigenes Skript '${incoming.name}' existiert lokal mit anderem Code. Bitte zuerst einen Namenskonflikt lösen.`);
+                }
+            }
+            const alreadyOpen = (this.pipelineTrees || []).find(t => t.storedVisualId === Number(record.id));
+            if (alreadyOpen && !window.confirm(`VisualModel ID ${record.id} ist bereits lokal geöffnet. Nochmals als eigenen Baum laden?`)) return;
+            this.closeBackendPipelineView();
+            const tree = {
+                id: this.nextTreeId++, name: String(record.name || `VisualModel ${record.id}`),
+                data: parsed.data, isDraft: true,
+                storedVisualId: Number(record.id),
+                storedVisualBaseline: {name:record.name,definition:record.definition}
+            };
+            for (const script of parsed.ownScripts) {
+                if (!(this.ownScripts || []).some(s => s.name === script.name)) this.ownScripts.push(script);
+            }
+            this.pipelineTrees.push(tree);
+            this.activateTree(tree.id, 'source');
+            if (status) status.textContent = `SWAC-VisualModel ID ${record.id} geladen: alle fünf Bausteine als Entwurf, nicht ausführbar.`;
+        } catch (error) {
+            if (status) status.textContent = `VisualModel-Laden fehlgeschlagen: ${error.message}`;
+        }
+    }
+
+    // SmartData browser: supports both persisted SWAC drafts and separate backend graphs.
+    setupStoredPipelineBrowser() {
+        this.$('storedPipelinesRefresh')?.addEventListener('click', () => {
+            void this.refreshStoredPipelines();
+        });
+        this.$('storedPipelinesNewBackend')?.addEventListener('click', () => this.openNewStoredBackendPipeline());
+        this.$('storedPipelinesLoad')?.addEventListener('click', () => {
+            void this.loadStoredPipelineIntoBackendView();
+        });
+        this.$('storedPipelinesLoadVisual')?.addEventListener('click', () => {
+            void this.loadStoredVisualTree();
+        });
+        this.$('backendPipelineClose')?.addEventListener('click', () => {
+            this.closeBackendPipelineView();
+        });
+        this.$('storedPipelinesView')?.addEventListener('click', () => {
+            void this.showStoredPipeline();
+        });
+    }
+
+    async refreshStoredPipelines() {
+        const select = this.$('storedPipelineSelect');
+        const status = this.$('storedPipelineStatus');
+        if (!select || !status) return;
+        const previous = select.value;
+        select.disabled = true;
+        status.textContent = 'Pipelines werden geladen...';
+        try {
+            const records = await listStoredPipelines();
+            select.replaceChildren();
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'Pipeline auswÃ¤hlen';
+            select.appendChild(placeholder);
+            for (const record of records) {
+                const id = Number(record.id);
+                if (!Number.isSafeInteger(id) || id <= 0) continue;
+                const option = document.createElement('option');
+                option.value = String(id);
+                option.textContent = `${record.name || 'Pipeline'} (ID ${id})${isVisualDraft(record.definition) ? ' · SWAC-Entwurf' : ''}`;
+                select.appendChild(option);
+            }
+            if ([...select.options].some(option => option.value === previous)) select.value = previous;
+            status.textContent = `${select.options.length - 1} Pipeline(s) aus SmartData geladen.`;
+        } catch (error) {
+            status.textContent = `SmartData-Laden fehlgeschlagen: ${error.message}`;
+        } finally {
+            select.disabled = false;
+        }
+    }
+
+    // Loads the real persisted graph, without treating it as an editable 5-block SWAC draft.
+    // True editable backend graph, separated from the local 5-block SWAC draft.
+    async loadStoredPipelineIntoBackendView() {
+        const select = this.$('storedPipelineSelect');
+        const status = this.$('storedPipelineStatus');
+        if (!select?.value) {
+            if (status) status.textContent = 'Bitte eine gespeicherte Pipeline auswählen.';
+            return;
+        }
+        if (status) status.textContent = 'Backend-Pipeline wird geladen...';
+        try {
+            const record = await getStoredPipeline(select.value);
+            if (isVisualDraft(record.definition)) {
+                await this.loadStoredVisualTree(record);
+                return;
+            }
+            this.openBackendRecordEditor(record);
+            if (status) status.textContent = `Pipeline ${record.id} zur Bearbeitung geladen (Backend-Graph).`;
+        } catch (error) {
+            if (status) status.textContent = `Laden fehlgeschlagen: ${error.message}`;
+        }
+    }
+
+    openNewStoredBackendPipeline() {
+        const record = {
+            id: null,
+            name: 'Neue Backend-Pipeline',
+            definition: {
+                entry: 'check',
+                steps: {
+                    check: {
+                        action: 'CheckNet',
+                        params: {
+                            url: 'http://localhost:8080/SmartDataJobs/smartdatajobs/pipelineexecution/getActionsDescription',
+                            statuscode: 200,
+                            requestmethod: 'GET'
+                        }
+                    }
+                },
+                connections: []
+            }
+        };
+        this.openBackendRecordEditor(record);
+        const status = this.$('storedPipelineStatus');
+        if (status) status.textContent = 'Neue Backend-Pipeline lokal erstellt, noch NICHT gespeichert.';
+    }
+
+    openBackendRecordEditor(record) {
+        const viewer = this.$('backendPipelineViewer');
+        if (!viewer) throw new Error('Backend-Pipeline-Viewer fehlt.');
+        const section = viewer.closest('section[aria-label="Pipeline-Editor"]');
+        if (!section) throw new Error('Pipeline-Editor-Bereich fehlt.');
+        this.closeBackendPipelineView();
+        this.backendViewerHidden = [...section.children]
+            .filter(el => el !== viewer && !el.classList.contains('pm-card-head'))
+            .map(el => ({ element: el, display: el.style.display }));
+        for (const item of this.backendViewerHidden) item.element.style.display = 'none';
+        const settings = this.root.querySelector('section.pm-settings');
+        if (settings) {
+            this.backendSettingsHidden = { element: settings, display: settings.style.display };
+            settings.style.display = 'none';
+        }
+        viewer.hidden = false;
+        viewer.style.display = 'block';
+        try {
+            this.backendWorkbench = mountPipelineBackendWorkbench({
+                viewer,
+                record,
+                actions: this.pipelineActions || [],
+                onClose: () => this.closeBackendPipelineView(),
+                onSaved: async saved => {
+                    await this.refreshStoredPipelines();
+                    const select = this.$('storedPipelineSelect');
+                    if (select) select.value = String(saved.id);
+                    const status = this.$('storedPipelineStatus');
+                    if (status) status.textContent = `Pipeline ${saved.id} in SmartData gespeichert und geprüft.`;
+                }
+            });
+        } catch (error) {
+            this.closeBackendPipelineView();
+            throw error;
+        }
+        viewer.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+    }
+
+    closeBackendPipelineView() {
+        this.backendWorkbench?.destroy?.();
+        this.backendWorkbench = null;
+        for (const item of this.backendViewerHidden || []) item.element.style.display = item.display;
+        this.backendViewerHidden = [];
+        if (this.backendSettingsHidden) {
+            this.backendSettingsHidden.element.style.display = this.backendSettingsHidden.display;
+            this.backendSettingsHidden = null;
+        }
+        const viewer = this.$('backendPipelineViewer');
+        if (viewer) {
+            viewer.hidden = true;
+            viewer.style.display = 'none';
+        }
+    }
+    async showStoredPipeline() {
+        const select = this.$('storedPipelineSelect');
+        const status = this.$('storedPipelineStatus');
+        const preview = this.$('storedPipelineJson');
+        const details = this.$('storedPipelineJsonDetails');
+        if (!select?.value || !status || !preview || !details) {
+            if (status) status.textContent = 'Bitte zuerst eine Pipeline auswÃ¤hlen.';
+            return;
+        }
+        try {
+            const record = await getStoredPipeline(select.value);
+            preview.textContent = JSON.stringify({
+                id: record.id,
+                name: record.name,
+                definition: record.definition
+            }, null, 2);
+            details.open = true;
+            status.textContent = `Pipeline ${record.id} geladen (JSON-Ansicht, VisualModel unverÃ¤ndert).`;
+        } catch (error) {
+            status.textContent = `Pipeline konnte nicht geladen werden: ${error.message}`;
+        }
+    }
     async loadPipelineActionCatalog() {
         const status = this.$('pipelineActionsStatus');
 
@@ -1296,7 +1589,7 @@ export default class PipelineEditor extends View {
 
             const status = document.createElement('span');
             status.className = 'pm-tree-status';
-            status.textContent = `${tree.isDraft ? 'Entwurf · ' : ''}${5 + (tree.data?.extraFilters?.length || 0) + (tree.data?.extraScripts?.length || 0)} Schritte · Baum ${tree.id}`;
+            status.textContent = `${tree.storedVisualId ? 'DB ' + tree.storedVisualId + ' · ' : ''}${tree.isDraft ? 'Entwurf · ' : ''}${5 + (tree.data?.extraFilters?.length || 0) + (tree.data?.extraScripts?.length || 0)} Schritte · Baum ${tree.id}`;
 
             button.append(title, status);
             button.addEventListener('click', () => this.activateTree(tree.id));
@@ -1322,6 +1615,7 @@ export default class PipelineEditor extends View {
         this.activeTreeId = tree.id;
         this.pipeline = tree.data;
         this.newDraft = tree.isDraft;
+        this.syncVisualPersistenceUi();
         this.currentFilterIndex = 0;
         this.currentScriptIndex = 0;
         this.scriptMode = this.pipeline?.scriptType === 'job' ? 'job' : 'existing';
