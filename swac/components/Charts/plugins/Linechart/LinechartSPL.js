@@ -38,20 +38,17 @@ export default class LinechartSPL extends Plugin {
     }
 
     init() {
-        let thisRef = this;
+	let thisRef = this;
         return new Promise((resolve, reject) => {
             // Read optional chart settings from the host plugin configuration.
             let pluginConfig = thisRef.requestor.parent.swac_comp.options.plugins
-                    .get(thisRef.requestor.pluginname)
-                    || thisRef.requestor.parent.swac_comp.options.plugins.get('Linechart');
+            	.get(thisRef.requestor.pluginname)
+                || thisRef.requestor.parent.swac_comp.options.plugins.get('Linechart');
             if (pluginConfig && pluginConfig.legend)
-		if (pluginConfig && typeof pluginConfig.sharedYAxis !== 'undefined') {
-    			thisRef.options.sharedYAxis = pluginConfig.sharedYAxis;
-		}
+	    if (pluginConfig && typeof pluginConfig.sharedYAxis !== 'undefined') {
+    	    	thisRef.options.sharedYAxis = pluginConfig.sharedYAxis;
+	    }
                 thisRef.options.legend = pluginConfig.legend;
-		if (pluginConfig && typeof pluginConfig.sharedYAxis !== 'undefined') {
-    			thisRef.options.sharedYAxis = pluginConfig.sharedYAxis;
-		}
 
             // Check if content area is available
             if (!thisRef.contElements || thisRef.contElements.length === 0) {
