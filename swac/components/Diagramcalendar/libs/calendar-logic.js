@@ -311,14 +311,82 @@
     }
 
     /*
+     * Gespeicherte Werte mit Faktor umrechnen (z. B. 79 × 0,1 = 7,9). Auf 12 Stellen gerundet,
+     * damit 79 × 0,1 nicht 7,900000000000001 ergibt. Faktor fehlend oder 1: Wert unverändert.
+     */
+    function applyFactor(value, factor) {
+        if (value === null || !(typeof factor === 'number' && Number.isFinite(factor) && factor !== 1))
+            return value;
+        return Number((value * factor).toPrecision(12));
+    }
+
+    // Plausibler Bereich für Temperaturen in °C; liegt Min oder Max außerhalb, sind sie ×10 gespeichert
+    const TEMPERATURE_RANGE = {min: -30, max: 60};
+
+    /*
+     * Temperatur-Messwert: Einheit °C (aus attributeMeta/calendar-config.js) oder "temp" im Namen.
+     * Nur solche Messwerte werden je umgerechnet (Feuchte, Einstrahlung usw. nie).
+     */
+    function isTemperature(name, meta) {
+        let unit = meta && meta.unit ? String(meta.unit).replace(/\s/g, '').toLowerCase() : '';
+        return unit === '°c' || String(name || '').toLowerCase().includes('temp');
+    }
+
+    /*
+     * Automatik: Faktor aus Min und Max ÜBER DIE GANZE TABELLE (nicht je Tag oder Monat).
+     * Liegt Min oder Max außerhalb von −30 bis 60 °C, gilt 0,1, sonst 1. Ohne Werte: 1.
+     */
+    function autoTemperatureFactor(min, max) {
+        if (typeof min !== 'number' || typeof max !== 'number' || !Number.isFinite(min) || !Number.isFinite(max))
+            return 1;
+        return min < TEMPERATURE_RANGE.min || max > TEMPERATURE_RANGE.max ? 0.1 : 1;
+    }
+
+    /*
+     * Faktor eines Messwerts. Reihenfolge:
+     *   1. Option attributeFactors: "<tabelle>.<attr>" vor "<attr>" (überschreibt die Automatik, auch mit 1)
+     *   2. nur Temperaturen: Automatik aus Min/Max der Tabelle
+     *   3. sonst 1
+     * @param {{min: number, max: number}|null} range Min/Max der ganzen Tabelle (nur für Temperaturen nötig)
+     * @returns {{factor: number, source: 'option'|'auto'|null}}
+     */
+    function resolveFactor(name, meta, collection, overrides, range) {
+        overrides = overrides || {};
+        let keys = [collection + '.' + name, name];
+        for (let key of keys) {
+            let f = overrides[key];
+            if (typeof f === 'number' && Number.isFinite(f) && f > 0)
+                return {factor: f, source: 'option'};
+        }
+        if (!isTemperature(name, meta))
+            return {factor: 1, source: null};
+        let factor = range ? autoTemperatureFactor(range.min, range.max) : 1;
+        return {factor: factor, source: factor !== 1 ? 'auto' : null};
+    }
+
+    /*
+     * Kurzer Hinweis zum Faktor: 0,1 -> "÷10", 10 -> "×10", 1 -> "" (kein Hinweis).
+     */
+    function factorLabel(factor) {
+        if (!(typeof factor === 'number' && Number.isFinite(factor) && factor > 0) || factor === 1)
+            return '';
+        return factor < 1 ? '÷' + formatValue(Number((1 / factor).toPrecision(12)))
+                : '×' + formatValue(factor);
+    }
+
+    /*
      * Teilt Datensätze nach lokalem Tag auf, für mehrere Attribute in einem Durchlauf
      * (der Zeitstempel wird je Datensatz nur einmal ausgewertet).
      * Ungültige Werte (null, leer, NaN) werden je Attribut ignoriert.
      * Kalendertag und minutes in der Anzeige-Zone (siehe localDayAndMinutes).
      *
+     * Mit factors (z. B. {inn_temp: 0.1}) wird jeder Wert beim Einlesen umgerechnet; alles
+     * Weitere (Minis, Tagesdetail, Kennzahlen, Skala, Tooltip) arbeitet dann mit dem Ergebnis.
+     *
+     * @param {Object<string, number>} [factors] Faktor je Attribut, fehlend = 1
      * @returns {Object<string, Map<string, {minutes: number, value: number}[]>>} je Attribut
      */
-    function splitByDay(records, attrs, timeAttr, zone, dataZone) {
+    function splitByDay(records, attrs, timeAttr, zone, dataZone, factors) {
         timeAttr = timeAttr || 'ts';
         let result = {};
         for (let attr of attrs)
@@ -328,7 +396,7 @@
             if (!when)
                 continue;
             for (let attr of attrs) {
-                let value = toNumber(rec[attr]);
+                let value = applyFactor(toNumber(rec[attr]), factors && factors[attr]);
                 if (value === null)
                     continue;
                 let days = result[attr];
@@ -652,6 +720,12 @@
         zoneLabel: zoneLabel,
         filterTime: filterTime,
         splitByDay: splitByDay,
+        applyFactor: applyFactor,
+        isTemperature: isTemperature,
+        autoTemperatureFactor: autoTemperatureFactor,
+        resolveFactor: resolveFactor,
+        factorLabel: factorLabel,
+        TEMPERATURE_RANGE: TEMPERATURE_RANGE,
         groupByDay: groupByDay,
         reduceByInterval: reduceByInterval,
         reduceDayMaps: reduceDayMaps,
