@@ -18,12 +18,46 @@
 
       <div class="pm-card-body">
         <div id="pipelineTreeList" class="pm-tree-list" role="group" aria-label="Pipeline-Bäume"></div>
+        <details id="storedPipelineBrowser" style="margin:10px 0 14px">
+          <summary class="pm-smhead" style="cursor:pointer">Gespeicherte Pipelines (SmartData)</summary>
+          <div style="margin-top:9px">
+            <select id="storedPipelineSelect" aria-label="Gespeicherte Pipeline" style="width:100%;padding:7px">
+              <option value="">Pipeline auswÃ¤hlen</option>
+            </select>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+              <button type="button" class="pm-btn" id="storedPipelinesRefresh">Aktualisieren</button>
+              <button type="button" class="pm-btn" id="storedPipelinesLoad">Laden (automatisch)</button>
+              <button type="button" class="pm-btn" id="storedPipelinesLoadVisual">Im VisualModel laden</button>
+              <button type="button" class="pm-btn" id="storedPipelinesNewBackend">+ Backend-Pipeline erstellen</button>
+              <button type="button" class="pm-btn" id="storedPipelinesView">JSON ansehen</button>
+            </div>
+            <p id="storedPipelineStatus" class="pm-field-help" aria-live="polite">Gespeicherte Backend-Graphen oder SWAC-VisualModel-Entwürfe auswählen.</p>
+            <details id="storedPipelineJsonDetails" style="margin-top:8px">
+              <summary>Backend-Definition</summary>
+              <pre id="storedPipelineJson" style="max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+            </details>
+          </div>
+        </details>
+        <details id="visualPersistencePanel" open style="margin:8px 0 14px;padding:10px;border:1px solid #d5deeb;border-radius:8px">
+          <summary class="pm-smhead" style="cursor:pointer">VisualModel → PostgreSQL</summary>
+          <div style="margin-top:9px">
+            <label for="visualDbName" style="display:block;font-weight:600;margin-bottom:5px">Name für diese SWAC-Pipeline</label>
+            <input id="visualDbName" type="text" maxlength="120" style="width:100%;box-sizing:border-box;padding:7px" aria-label="SWAC-VisualModel Pipeline-Name">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+              <button type="button" class="pm-btn" id="visualDbCreate">VisualModel speichern (POST)</button>
+              <button type="button" class="pm-btn" id="visualDbUpdate" disabled>Änderungen speichern (PUT)</button>
+            </div>
+            <p class="pm-field-help" style="margin-top:8px">Speichert Quelle, Konsolidierung, Filter, Skript / Job und Ziel als SWAC-Entwurf in SmartData. Nicht ausführbar: Backend-Mapping und ML-Skriptbereitstellung fehlen noch.</p>
+            <p id="visualDbStatus" class="pm-field-help" role="status" aria-live="polite">Lokaler Entwurf · noch nicht gespeichert.</p>
+          </div>
+        </details>
         <div style="height:10px"></div>
 
         <button type="button" class="pm-btn" id="newPipeline" swac_lang="PipelineEditor.btn_new_pipeline">＋ Neue Pipeline anlegen</button>
         <div style="height:10px"></div>
 
-        <button type="button" class="pm-btn" id="savePipeline" swac_lang="PipelineEditor.btn_save_pipeline">Pipeline speichern</button>
+
+
 
         <div class="pm-smhead" swac_lang="PipelineEditor.palette_head">Verfügbare Bausteine</div>
 
@@ -47,6 +81,20 @@
       <div class="pm-card-head">
         <h2 swac_lang="PipelineEditor.editor_title">Pipeline-Editor</h2>
         <p id="pipelineLabel" swac_lang="PipelineEditor.editor_subtitle">Messdaten aufbereiten</p>
+      </div>
+      <!-- Separate read-only representation of a persisted SmartDataJobs graph. -->
+      <div id="backendPipelineViewer" hidden style="display:none;padding:14px 16px">
+        <p class="pm-field-help" style="margin-bottom:8px">BACKEND-PIPELINE · AUS DATAPIPLINES GELADEN</p>
+        <h3 id="backendPipelineHeading" style="margin:0 0 10px"></h3>
+        <p class="pm-field-help">Echte Backend-Actions aus PostgreSQL. Die lokale SWAC-Pipeline und ihre fünf Bausteine bleiben unverändert. Nur Leseansicht, keine Ausführung.</p>
+        <div id="backendPipelineNodes" style="margin:12px 0"></div>
+        <details style="margin:10px 0">
+          <summary>Backend-Verbindungen (JSON)</summary>
+          <pre id="backendPipelineLinks" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto"></pre>
+        </details>
+        <p style="font-weight:600;margin:12px 0 5px">Schritt-Parameter</p>
+        <pre id="backendPipelineStepDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;padding:10px;background:#f3f6fa;border-radius:6px"></pre>
+        <button type="button" class="pm-btn" id="backendPipelineClose">Zurück zum SWAC-Editor</button>
       </div>
 
       <!-- Schnellwahl / Nodes -->
@@ -146,7 +194,7 @@
       <div class="pm-flow-footer">
         <h3 swac_lang="PipelineEditor.usecase_title">Anwendungsfall</h3>
         <p swac_lang="PipelineEditor.usecase_desc">
-          Messdaten aus einer Quelle lesen, filtern und optional mit einer zweiten Tabelle zeitbasiert konsolidieren; danach als Skript-/Job-Schritt konfigurieren und das gewünschte Ziel festlegen. Mehrere Bäume sind lokal im Browser möglich. Keine Backend-Ausführung oder dauerhafte Speicherung.
+          Messdaten aus einer Quelle lesen, filtern und optional mit einer zweiten Tabelle zeitbasiert konsolidieren; danach als Skript-/Job-Schritt konfigurieren und das gewünschte Ziel festlegen. Mehrere Bäume sind lokal im Browser möglich. VisualModel-Entwürfe lassen sich jetzt über den Button links in SmartData speichern und wieder laden. Die Ausführung erfolgt nicht automatisch.
         </p>
       </div>
 
@@ -164,6 +212,7 @@
         <span class="pm-badge" id="currentStep" swac_lang="PipelineEditor.settings_badge">Ausgewählter Baustein: Skript</span>
 
         <form id="detailsForm"></form>
+<div id="pipelineActionPanel" style="margin-top:16px" aria-label="Backend-Action-Konfiguration"></div>
 
         <div class="pm-feedback" id="feedback" role="status" hidden></div>
       </div>
