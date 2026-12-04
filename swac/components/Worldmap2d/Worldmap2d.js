@@ -490,7 +490,7 @@ export default class Worldmap2d extends View {
             name: 'areaShape',
             desc: 'Shape of the area that is drawn around the location of each dataset. \n\
 Use this when the data of a location is ment for an area around it (e.g. raster data). \n\
-Possible values: rect, circle. If not set no areas are drawn.',
+Possible values: rect (raster display), circle. If not set no areas are drawn.',
             example: 'rect'
         };
         if (typeof options.areaShape === 'undefined')
@@ -498,8 +498,8 @@ Possible values: rect, circle. If not set no areas are drawn.',
 
         this.desc.opts[33] = {
             name: 'areaSize',
-            desc: 'Size of the area around a location in meters. Edge length for rect, diameter for circle.',
-            example: 3000
+            desc: 'Size of the area around a location in meters. Number: edge length for rect, diameter for circle. Array [width, height]: separate size for rect in east-west direction (longitude) and north-south direction (latitude), e.g. [3000, 2000] for a raster of 3 km x 2 km. The location is in the middle of the area. For circle the width is used.',
+            example: [3000, 2000]
         };
         if (typeof options.areaSize === 'undefined')
             this.options.areaSize = 1000;
@@ -624,6 +624,7 @@ Possible values: rect, circle. If not set no areas are drawn.',
         this.areas = {}; // Areas per datasource, used by addArea()
         this.locationAreas = {}; // Areas around locations per datasource, used by addLocationArea()
         this.areaLayers = {}; // Layers for areas around locations per datasource
+        this.pendingAreas = new Map(); // Areas not drawn yet and the layers they belong to
         this.colorSelect = null; // ColorSelect plugin, registers itself when loaded
         // Colors where marker icons exist in Icon/imgs/map
         this.markerIconColors = ['2A81CB', '2AAD27', '3D3D3D', '7B7B7B', '9C2BCB', 'CAC428', 'CB2B3E', 'CB8427', 'FFD326'];
@@ -1174,7 +1175,8 @@ Possible values: rect, circle. If not set no areas are drawn.',
 
         let area;
         if (this.options.areaShape === 'circle') {
-            style.radius = this.options.areaSize / 2;
+            const diameter = Array.isArray(this.options.areaSize) ? this.options.areaSize[0] : this.options.areaSize;
+            style.radius = diameter / 2;
             area = L.circle(latlng, style);
         } else if (this.options.areaShape === 'rect') {
             let bounds;
@@ -1183,6 +1185,12 @@ Possible values: rect, circle. If not set no areas are drawn.',
                 const halfLon = this.options.areaSizeDeg[0] / 2;
                 const halfLat = this.options.areaSizeDeg[1] / 2;
                 bounds = L.latLngBounds([latlng.lat - halfLat, latlng.lng - halfLon], [latlng.lat + halfLat, latlng.lng + halfLon]);
+            } else if (Array.isArray(this.options.areaSize)) {
+                // Raster with separate size in meters for width (longitude) and height (latitude),
+                // the location is in the middle of the area
+                const widthBounds = latlng.toBounds(this.options.areaSize[0]);
+                const heightBounds = latlng.toBounds(this.options.areaSize[1]);
+                bounds = L.latLngBounds([heightBounds.getSouth(), widthBounds.getWest()], [heightBounds.getNorth(), widthBounds.getEast()]);
             } else {
                 bounds = latlng.toBounds(this.options.areaSize);
             }
@@ -1213,8 +1221,21 @@ Possible values: rect, circle. If not set no areas are drawn.',
             let areasTxt = SWAC.lang.dict.Worldmap2d?.areas ? SWAC.lang.dict.Worldmap2d.areas : 'areas';
             this.layerControl.addOverlay(this.areaLayers[set.swac_fromName], set.swac_fromName + ' (' + areasTxt + ')');
         }
-        this.areaLayers[set.swac_fromName].addLayer(area);
+        // Draw when all sets added at once are processed. The view searches all its
+        // elements for every added set, which takes long with thousands of drawn areas.
+        if (this.pendingAreas.size === 0)
+            Promise.resolve().then(() => this.drawPendingAreas());
+        this.pendingAreas.set(area, this.areaLayers[set.swac_fromName]);
         return area;
+    }
+
+    /**
+     * Draws the areas around locations that were added since the last drawing.
+     */
+    drawPendingAreas() {
+        for (let [area, layer] of this.pendingAreas)
+            layer.addLayer(area);
+        this.pendingAreas.clear();
     }
 
     /**
@@ -1226,8 +1247,43 @@ Possible values: rect, circle. If not set no areas are drawn.',
         let area = this.locationAreas[set.swac_fromName]?.[set.id];
         if (!area)
             return;
+        this.pendingAreas.delete(area);
         this.areaLayers[set.swac_fromName]?.removeLayer(area);
         delete this.locationAreas[set.swac_fromName][set.id];
+    }
+
+    /**
+     * Shows or hides the area around the location of a dataset. The area remains
+     * known to the map, so a hidden area is recolored too.
+     *
+     * @param {WatchableSet} set Dataset whose area should be shown or hidden
+     * @param {Boolean} visible true to show the area, false to hide it
+     * @param {Float} hiddenOpacity Opacity of hidden areas in relation to shown areas. With 0 the area is taken from the map.
+     */
+    setLocationAreaVisible(set, visible, hiddenOpacity = 0) {
+        let area = this.locationAreas[set.swac_fromName]?.[set.id];
+        let layer = this.areaLayers[set.swac_fromName];
+        if (!area || !layer)
+            return;
+        if (!visible && !(hiddenOpacity > 0)) {
+            // Removed areas can not cover the areas of other datasets at the same place
+            this.pendingAreas.delete(area);
+            layer.removeLayer(area);
+            return;
+        }
+        this.pendingAreas.delete(area);
+        layer.addLayer(area);
+        if (hiddenOpacity > 0) {
+            if (!area.swac_opacities)
+                area.swac_opacities = {opacity: area.options.opacity, fillOpacity: area.options.fillOpacity};
+            let factor = visible ? 1 : hiddenOpacity;
+            area.setStyle({
+                opacity: area.swac_opacities.opacity * factor,
+                fillOpacity: area.swac_opacities.fillOpacity * factor
+            });
+            if (visible)
+                area.bringToFront();
+        }
     }
 
     /**

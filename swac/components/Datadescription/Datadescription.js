@@ -5,7 +5,10 @@ import Msg from '../../Msg.js';
 export default class Datadescription extends View {
 
     constructor(options = {}) {
+        if (typeof options.showWhenNoData === 'undefined')
+            options.showWhenNoData = true;
         super(options);
+
         this.name = 'Datadescription';
         this.desc.text = 'Describe your data with text and colors. This component makes it possible to describe data. So a simple analysis is possible.';
         this.desc.developers = 'Florian Fehring (HSBI)';
@@ -25,6 +28,11 @@ export default class Datadescription extends View {
             name: 'datadescription',
             style: 'datadescription',
             desc: 'Shows the legend of the data'
+        };
+        this.desc.templates[1] = {
+            name: 'min_median_max',
+            style: 'datadescription',
+            desc: 'Shows minimum, median and maximum with editable colours.'
         };
 
         this.desc.reqPerTpl[0] = {
@@ -46,6 +54,83 @@ export default class Datadescription extends View {
         this.desc.optPerTpl[3] = {
             selc: '.swac_datadescription_attribution',
             desc: 'Element where to insert the attribution.'
+        };
+
+        this.desc.optPerTpl[5] = {
+            selc: '.swac_datadescription_wrapper_title',
+            desc: 'Container for the attribute title and its controls.'
+        };
+        this.desc.optPerTpl[6] = {
+            selc: '.input_nostyle',
+            desc: 'Displays inputs without their default styling.'
+        };
+        this.desc.optPerTpl[7] = {
+            selc: '.swac_datadescription_attribute_border_color',
+            desc: 'Colour picker for the attribute border.'
+        };
+        this.desc.optPerTpl[8] = {
+            selc: '.swac_datadescription_attribute_delete',
+            desc: 'Control for opening the attribute deletion dialog.'
+        };
+        this.desc.optPerTpl[9] = {
+            selc: '.swac_datadescription_wrapper_datadesc',
+            desc: 'Container for the attribute description.'
+        };
+        this.desc.optPerTpl[10] = {
+            selc: '.swac_datadescription_wrapper_attribution',
+            desc: 'Expandable container for value definitions.'
+        };
+        this.desc.optPerTpl[11] = {
+            selc: '.swac_datadescription_wrapper_button',
+            desc: 'Container for the add button.'
+        };
+        this.desc.optPerTpl[12] = {
+            selc: '.swac_datadescription_addbutton',
+            desc: 'Button for adding a value definition.'
+        };
+        this.desc.optPerTpl[13] = {
+            selc: '.swac_datadescription_modal',
+            desc: 'Dialog for creating an attribute definition.'
+        };
+        this.desc.optPerTpl[14] = {
+            selc: '.swac_datadescription_modal_attribute_name',
+            desc: 'Input for the name of a new attribute.'
+        };
+        this.desc.optPerTpl[15] = {
+            selc: '.swac_datadescription_modal_border_col',
+            desc: 'Colour picker for the border of a new attribute.'
+        };
+        this.desc.optPerTpl[16] = {
+            selc: '.swac_datadescription_modal_visualise',
+            desc: 'Checkbox for enabling visualisation of a new attribute.'
+        };
+        this.desc.optPerTpl[17] = {
+            selc: '.swac_datadescription_new_attribute_button',
+            desc: 'Button for creating the configured attribute definition.'
+        };
+        this.desc.optPerTpl[18] = {
+            selc: '.swac_repeatedForLegend',
+            desc: 'Individual legend entry.'
+        };
+        this.desc.optPerTpl[19] = {
+            selc: '.swac_datadescription_empty_legend',
+            desc: 'Prepared legend shown without an active data source when showWhenNoData is enabled.'
+        };
+        this.desc.optPerTpl[20] = {
+            selc: '.swac_datadescription_value_col',
+            desc: 'Colour picker for a value definition.'
+        };
+        this.desc.optPerTpl[21] = {
+            selc: '.swac_datadescription_value_txt',
+            desc: 'Input for the label of a value definition.'
+        };
+        this.desc.optPerTpl[22] = {
+            selc: '.swac_datadescription_value_value',
+            desc: 'Input for the value or threshold of a value definition.'
+        };
+        this.desc.optPerTpl[23] = {
+            selc: '.swac_datadescription_removebutton',
+            desc: 'Control for removing a value definition.'
         };
 
         this.desc.optPerSet[0] = {
@@ -101,6 +186,14 @@ export default class Datadescription extends View {
             desc: 'Text describing this value. Used in legend and as vocable in description texts.'
         };
         this.desc.optPerSet[13] = {
+        name: 'txt_desc',
+        desc: 'Description text displayed in the legend.'
+        };
+        this.desc.optPerTpl[4] = {
+    selc: '.swac_datadescription_datacheck',
+    desc: 'Checkbox for enabling visualisation or automatic threshold calculation.'
+};
+        this.desc.optPerSet[15] = {
             name: 'ATTRIBUTENAME.col_uknw',
             desc: 'Color to use, when there is no value or no matching value description. Default is grey (#808080).'
         };
@@ -182,6 +275,23 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
                 }
             ]
         };
+
+        this.desc.opts[8] ={
+            name:'borderColor',
+            desc:'Colours the border of data elements. Default: true.',
+            example: true
+        }
+        
+        this.options.borderColor = true;
+
+        this.desc.opts[9] ={
+            name:'backgroundColor',
+            desc:'Colours the background of data elements. Default: false.',
+            example: false
+        }
+        
+        this.options.backgroundColor = false;
+
         this.desc.funcs[1] = {
             name: 'getValuesVisdata',
             desc: 'Gets a specific visdata (e.g. col, name, etc.) representing a value on a specified attribute.',
@@ -651,7 +761,9 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
             return legenddata[attr].values[value][visdataname];
         } else if (calcMode === '<') {
             // Get attributes into array
-            let vals = Object.keys(legenddata[attr].values);
+            let vals = Object.keys(legenddata[attr].values).sort(function (first, second) {
+                return Number(first) - Number(second);
+            });
             for (let curVal of vals) {
                 let curValNumber = new Number(curVal);
                 if (value >= curValNumber) {
@@ -660,6 +772,9 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
                     return legenddata[attr].values[curVal][visdataname];
                 }
             }
+            let last = vals[vals.length - 1];
+            if (legenddata[attr].includeMax && Number(value) === Number(last))
+                return legenddata[attr].values[last][visdataname];
         } else if (calcMode === 'gradient') {
             // Get attributes into array
             let vals = Object.keys(legenddata[attr].values);
@@ -681,7 +796,7 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
                     };
                     return Colorcalculations.rgbToHex(rgbres);
                 }
-                prevVal = curValNumber;
+                prevVal = curVal;
             }
             // If is above any specified value use last color
             if (vals.length > 0)
@@ -913,6 +1028,22 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
      * @returns {DOMElement} HTML DIV Element containing the legend
      */
     getLegend() {
+        let emptyLegend = this.requestor.querySelector('.swac_datadescription_empty_legend');
+        if (emptyLegend)
+            emptyLegend.style.display = this.options.showWhenNoData && !this.options.activeSource ? '' : 'none';
+        if (this.options.showWhenNoData && !this.options.activeSource) {
+            if (emptyLegend) {
+                let check = emptyLegend.querySelector('.swac_datadescription_datacheck');
+                check.title = 'Schwellenwerte automatisch berechnen';
+                check.onchange = function () {
+                    for (let input of emptyLegend.querySelectorAll('.swac_datadescription_value_value'))
+                        input.readOnly = check.checked;
+                };
+                check.onchange();
+            }
+            return;
+        }
+
         let requestor = this.requestor;
 
         // setup border Color input in modal
@@ -1095,11 +1226,20 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
             checkElem.setAttribute('checked', 'checked');
             legenddata[attribute].visualise = true;
         }
-        // Add eventlistener for visualisation changes
+        if (typeof desc.autoCalculate === 'boolean') {
+            checkElem.checked = desc.autoCalculate;
+            checkElem.title = 'Schwellenwerte automatisch berechnen';
+        }
         checkElem.addEventListener('change', () => {
-            legenddata[attribute].visualise = checkElem.checked;
+            if (typeof desc.autoCalculate === 'boolean') {
+                desc.autoCalculate = checkElem.checked;
+                for (let input of attributeElem.querySelectorAll('.swac_datadescription_value_value'))
+                    input.readOnly = checkElem.checked;
+            } else {
+                legenddata[attribute].visualise = checkElem.checked;
+            }
             this.renderFormatedDataElements();
-        })
+        });
 
         if (this.options.onLegendEntryClick !== null) {
             titleElem.addEventListener('click', this.options.onLegendEntryClick);
@@ -1108,7 +1248,7 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         // Accordion content
         const addButton = attributeElem.querySelector('.swac_datadescription_addbutton');
         const acordCont = attributeElem.querySelector('.swac_datadescription_attribution');
-        if (legenddata[attribute].calcmode === 'gradient') {
+        if (legenddata[attribute].calcmode === 'gradient' && this.requestor.templateName !== 'min_median_max') {
             const wrapper = document.createElement('div');
             wrapper.style = 'display: flex;';
 
@@ -1151,6 +1291,9 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
                 acordCont.appendChild(valueElem);
             });
         }
+        let emptyLegend = requestor.querySelector('.swac_datadescription_empty_legend');
+        if (emptyLegend)
+            emptyLegend.style.display = 'none';
         attributeTemplate.parentNode.appendChild(attributeElem);
         this.formatAll();
     }
@@ -1258,7 +1401,9 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         valueData.classList.add('swac_datadescription_value_value');
         valueData.placeholder = 'Datadescription.valuePlaceholder';
         valueData.style.width = valueData.value.length > 0 ? valueData.value.length + 'ch' : valueData.placeholder.length + 'ch';
-        valueData.style.display = 'none';
+        let automaticLimits = typeof legenddata[attribute].autoCalculate === 'boolean';
+        valueData.readOnly = automaticLimits && legenddata[attribute].autoCalculate;
+        valueData.style.display = automaticLimits ? 'block' : 'none';
         valueElem.appendChild(valueData);
 
         // Remove button
@@ -1281,7 +1426,8 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         });
         valueElem.addEventListener('mouseleave', () => {
             removeBtn.style.display = 'none';
-            valueData.style.display = 'none';
+            if (!automaticLimits)
+                valueData.style.display = 'none';
         });
 
         colorBtn.addEventListener('input', (e) => {
@@ -1333,6 +1479,13 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
             valueDataOld = valueData.value;
         });
         valueData.addEventListener('focusout', () => {
+            if (automaticLimits && (valueData.readOnly || valueData.value.trim() === ''
+                    || !Number.isFinite(Number(valueData.value)))) {
+                valueData.value = valueDataOld;
+                return;
+            }
+            if (automaticLimits)
+                valueData.value = Number(valueData.value).toExponential();
             if (valueData.value === valueDataOld) {
                 return;
             }
@@ -1358,13 +1511,22 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
     }
 
     formatAll() {
+        if (this.options.showWhenNoData && !this.options.activeSource)
+            return;
+
         Msg.flow('Datadescription', 'formatAll()', this.requestor);
         let thisRef = this;
         // Find requestors on page and wait for them to load, than format
         let requestors = document.querySelectorAll('[swa]');
         for (let curRequestor of requestors) {
             // Direclty format if possible
-            thisRef.formatDataElement(curRequestor);
+            if(this.options.borderColor){
+thisRef.formatDataElement(curRequestor);
+            }
+            if(this.options.backgroundColor){
+         thisRef.formatDataElementBackground(curRequestor)
+            }
+   
         }
     }
 
@@ -1433,10 +1595,79 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         }
     }
 
-    renderFormatedDataElements() {
+
+    formatDataElementBackground(element) {
+        Msg.flow('Datadescription', 'formatDataElement(' + element.id + ')', this.requestor);
+        // store formated elements
+        let elementInStorage = false;
         for (let curElem of this.formatedDataElements) {
-            this.formatDataElement(curElem);
+            if (curElem.id === element.id) {
+                elementInStorage = true;
+                break;
+            }
         }
+        if (!elementInStorage) {
+            this.formatedDataElements.push(element);
+        }
+        
+        if(!this.options.activeSource) {
+            Msg.error('Datadescription','No datadescription loaded.',this.requestor);
+            return;
+        }
+        if (!this.data[this.options.activeSource]) {
+            Msg.error('Datadescription', 'There is no datadescription with name >' + this.options.activeSource + '<', this.requestor);
+            return;
+        }
+        
+        let legenddata = this.data[this.options.activeSource].getSet(this.options.activeSet);
+        for (var attribute in legenddata) {
+            // Exclude swac internal attributes
+            if (attribute.startsWith('swac_'))
+                continue;
+            // Check if attribute should be visualised
+            if (typeof legenddata[attribute] === 'object') {
+                // Select all alements for attribute
+                let elemsForAttr = element.querySelectorAll('[swac_attrname=' + attribute + ']');
+
+                // Walk trough every element
+                for (let curElemForAttr of elemsForAttr) {
+                    // Exclude attr elements
+                    if (curElemForAttr.classList.contains('swac_repeatedForAttribute')) {
+                        continue;
+                    }
+                    curElemForAttr.style.backgroundColor = '';
+                    if (legenddata[attribute].visualise === false)
+                        continue;
+              const component = curElemForAttr.closest('[swa]')?.swac_comp;
+              const set = component?.findSourceSet(curElemForAttr);
+              if (set && set[attribute] !== undefined && set[attribute] !== null) {
+                  const backgroundColor = this.getValueColor(String(set[attribute]), null, attribute);
+                  curElemForAttr.style.backgroundColor = backgroundColor;
+                  if (curElemForAttr.classList.contains('swac_repeatedForValue')) {
+                      curElemForAttr.style.color = Colorcalculations.calculateContrastColor(backgroundColor);
+                  }
+              }
+            }
+
+            }
+        }
+    }
+    renderFormatedDataElements() {
+        if(this.options.borderColor){
+             for (let curElem of this.formatedDataElements) {
+                if(this.options.borderColor){
+ this.formatDataElement(curElem);
+                }
+                   if(this.options.backgroundColor){
+                    this.formatDataElementBackground(curElem);
+                }
+           
+        }
+        
+     
+        
+        }
+       
         document.dispatchEvent(new CustomEvent('swac_Datadescription_' + this.requestor.id + '_changed', {
         }));
     }
