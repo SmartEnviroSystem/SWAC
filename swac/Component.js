@@ -294,6 +294,19 @@ export default class Component {
         };
         if (!options.apiActualUrlAttr)
             this.options.apiActualUrlAttr = null;
+        this.desc.opts[1028] = {
+            name: 'datasources',
+            desc: 'Additional datasources the component can switch to, each with a readable name. \n\
+Map with the name as key and the fromName (String) or an object with fromName and optional fromWheres as value. \n\
+The source the component is loaded with is added automatically. Give it a name by adding an entry with the same fromName. \n\
+Views with showSidebar=true offer the choice in the sidebar, switchDatasource() switches by code.',
+            example: new Map([
+                ['Station A', '../../data/station_a.json'],
+                ['Station B', {fromName: 'station_b', fromWheres: {filter: 'ts,gt,2026-01-01T00:00'}}]
+            ])
+        };
+        if (!options.datasources)
+            this.options.datasources = new Map();
 
 
 
@@ -607,12 +620,60 @@ DEFINTION of SET:\n\
                 type: 'WatchableSource{}'
             }
         }
+        this.desc.funcs[1027] = {
+            name: 'calculateSamplingRate',
+            desc: 'Calculates the sampling rate from the timestamps of the datasets. Adds swac_sampling_interval_sec (seconds since the previous measurement) and swac_sampling_median_sec to the datasets without saving them to the datasource. Duplicate timestamps are excluded from the median. Also accepts timestamps like 2026-11-01 00:15:00.',
+            params: [{name: 'sets', type: 'WatchableSet[]|Object[]', desc: 'Datasets to calculate, also plain objects e.g. from a JSON file.'},
+                {name: 'timeAttribute', type: 'string', desc: 'Timestamp attribute; defaults to ts.'}],
+            returns: {type: 'Object|null', desc: 'intervalSeconds (median interval), perSecond (sampling rate in Hz), perHour, measurements, duplicateTimestamps, invalidTimestamps (missing or unreadable) and possibleGaps (intervals longer than 1.5 times the median), or null when no positive interval exists.'}
+        };
+        this.desc.funcs[1028] = {
+            name: 'switchDatasource',
+            desc: 'Removes the shown data, loads the plugins again and loads the data from another datasource instead.',
+            params: [
+                {
+                    name: 'name',
+                    desc: 'Name of the datasource as given in option datasources, or its fromName.',
+                    type: 'String'
+                }
+            ],
+            returns: {
+                desc: 'Promise that resolves when the data of the new source is loaded.',
+                type: 'Promise'
+            }
+        };
+
+        this.desc.funcs[1027] = {
+            name: 'calculateSamplingRate',
+            desc: 'Adds swac_sampling_interval_ms and swac_sampling_median_ms to the supplied datasets without saving them to the datasource. Uses ts by default; duplicate timestamps are excluded from the median.',
+            params: [{name: 'sets', type: 'WatchableSet[]', desc: 'Datasets to calculate.'},
+                {name: 'timeAttribute', type: 'string', desc: 'Timestamp attribute; defaults to ts.'}],
+            returns: {type: 'number|null', desc: 'Median positive interval in milliseconds, or null when no positive interval exists.'}
+        };
+
+        this.desc.funcs[1029] = {
+            name: 'getTimeBounds',
+            desc: 'Gets the first and the last timepoint of the sets loaded in the component.',
+            params: [{name: 'tsAttr', type: 'String', desc: 'Name of the attribute with the time information, defaults to ts.'}],
+            returns: {type: 'Object', desc: '{start: Date, end: Date} or null if there are no sets with time information.'}
+        };
+        this.desc.funcs[1030] = {
+            name: 'loadTimeBounds',
+            desc: 'Requests the first and the last timepoint available at the datasource of the component. The filters of the component are respected. Only one set is requested for each timepoint, the sets are not added to the component.',
+            params: [{name: 'tsAttr', type: 'String', desc: 'Name of the attribute with the time information, defaults to ts.'}],
+            returns: {type: 'Promise', desc: 'Promise that resolves to {start: Date, end: Date} or null if there are no sets with time information.'}
+        };
 
         // Documentation for events
         this.desc.events[1000] = {
             name: 'swac_Component_REQUESTOR.ID_lastSetFromRequestAdded',
             desc: 'Event is fired, when the last dataset from a request was added to the component. The event is fired on the document.',
             data: 'Sends the last dataset as detail.'
+        };
+        this.desc.events[1001] = {
+            name: 'swac_REQUESTOR.ID_datasource_switched',
+            desc: 'Event is fired on the document, when the component has loaded the data of a datasource choosen with switchDatasource().',
+            data: 'Sends name and fromName of the new datasource as detail.'
         };
 
         // Component data
@@ -632,6 +693,12 @@ DEFINTION of SET:\n\
         this.pluginsystem = null;
         // Eco mode
         this.ecoMode = {active: false, defaults: {fetchNewSetsEvery: null, fromWheres: null}};
+        // Source the component was loaded with and name of the source choosen with switchDatasource()
+        this.firstDatasource = null;
+        this.activeDatasource = null;
+        // Counter for switchDatasource() and chain of plugin restarts
+        this.datasourceSwitchNo = 0;
+        this.pluginRestart = null;
 
         // Init automatic reload
         this.startReloadInterval();
@@ -833,6 +900,28 @@ DEFINTION of SET:\n\
             }, this);
         }
         return sorteddata;
+    }
+
+    // public function
+    getTimeBounds(tsAttr = 'ts') {
+        let sets = [];
+        for (let curSource in this.data) {
+            // Object.values skips the gaps between the ids
+            sets = sets.concat(Object.values(this.data[curSource].getSets()));
+        }
+        return Model.getTimeBounds(sets, tsAttr);
+    }
+
+    // public function
+    async loadTimeBounds(tsAttr = 'ts') {
+        let fromName = this.options.fromName || this.requestor?.fromName;
+        if (!fromName)
+            return null;
+        return Model.loadTimeBounds({
+            fromName: fromName,
+            fromWheres: this.options.fromWheres || this.requestor.fromWheres,
+            fromHeaders: this.options.fromHeaders
+        }, tsAttr);
     }
 
     //public function
@@ -1935,6 +2024,142 @@ DEFINTION of SET:\n\
         });
     }
 
+    // public function
+    getDatasources() {
+        let conf = this.options.datasources;
+        // Options given by URL parameter arrive as text
+        if (typeof conf === 'string') {
+            try {
+                conf = JSON.parse(conf);
+            } catch (e) {
+                Msg.error('Component', 'Option datasources is no valid JSON: ' + e, this.requestor);
+                conf = null;
+            }
+        }
+        let entries = [];
+        if (conf instanceof Map) {
+            entries = Array.from(conf.entries());
+        } else if (Array.isArray(conf)) {
+            entries = conf.map(source => [source ? source.name : null, source]);
+        } else if (conf && typeof conf === 'object') {
+            entries = Object.entries(conf);
+        }
+
+        let sources = [];
+        for (let [name, source] of entries) {
+            if (typeof source === 'string')
+                source = {fromName: source};
+            if (!source || typeof source.fromName !== 'string' || !source.fromName) {
+                Msg.error('Component', 'Datasource >' + name + '< in option datasources has no fromName.', this.requestor);
+                continue;
+            }
+            sources.push({
+                name: name ? String(name) : source.fromName,
+                fromName: source.fromName,
+                fromWheres: Object.assign({}, source.fromWheres)
+            });
+        }
+
+        // Add the source the component was loaded with, so it can be choosen again
+        let first = this.firstDatasource;
+        if (!first && this.requestor && this.requestor.fromName)
+            first = {fromName: this.requestor.fromName, fromWheres: {}};
+        if (first && !sources.some(source => source.fromName === first.fromName)) {
+            sources.unshift({
+                name: first.fromName,
+                fromName: first.fromName,
+                fromWheres: Object.assign({}, first.fromWheres)
+            });
+        }
+        return sources;
+    }
+
+    // public function
+    switchDatasource(name) {
+        return new Promise((resolve, reject) => {
+            let sources = this.getDatasources();
+            let source = sources.find(curSource => curSource.name === name)
+                    || sources.find(curSource => curSource.fromName === name);
+            if (!source) {
+                Msg.error('Component', 'Datasource >' + name + '< is not defined in option datasources.', this.requestor);
+                reject('Datasource >' + name + '< is not defined.');
+                return;
+            }
+            Msg.flow('Component', 'Switch datasource to >' + source.fromName + '<', this.requestor);
+
+            // Remove the shown data and stop watching the old sources.
+            // Otherwise sets loaded later for an old source would still appear.
+            for (let curSource of Object.keys(this.data)) {
+                let watchable = this.data[curSource];
+                this.removeData(curSource);
+                for (let curStoreId in Model.store) {
+                    let store = Model.store[curStoreId];
+                    if (store && store.swac_observers && store.swac_observers.has(watchable))
+                        store.delObserver(watchable);
+                }
+                delete this.data[curSource];
+            }
+
+            // Load the new source the same way as the first one
+            let dataRequest = Object.assign({}, this.options, {
+                fromName: source.fromName,
+                fromWheres: Object.assign({}, source.fromWheres)
+            });
+            this.requestor.fromName = source.fromName;
+            this.requestor.fromWheres = dataRequest.fromWheres;
+            this.options.fromName = source.fromName;
+            this.options.mainSource = source.fromName;
+            this.activeDatasource = source.name;
+            this.lazyLoadPage = 1;
+            // Number of this switch, a later switch replaces this one
+            let switchNo = ++this.datasourceSwitchNo;
+
+            let thisRef = this;
+            this.prepareForDatasource().then(function () {
+                // Another source was choosen in the meantime, that switch loads its data
+                if (switchNo !== thisRef.datasourceSwitchNo) {
+                    resolve(null);
+                    return;
+                }
+                return Model.load(dataRequest, thisRef).then(function (dataCapsule) {
+                    if (switchNo === thisRef.datasourceSwitchNo) {
+                        document.dispatchEvent(new CustomEvent('swac_' + thisRef.requestor.id + '_datasource_switched', {
+                            detail: {
+                                name: source.name,
+                                fromName: source.fromName
+                            }
+                        }));
+                    }
+                    resolve(dataCapsule);
+                });
+            }).catch(function (err) {
+                reject(err);
+            });
+        });
+    }
+
+    /**
+     * Prepares the component for the data of a new datasource, after the old
+     * data was removed. Plugins are loaded again, so that they do not keep
+     * results from the old data.
+     *
+     * @returns {Promise} Resolves when the component is ready for the new data
+     */
+    prepareForDatasource() {
+        if (!this.pluginsystem || !this.unloadPlugins)
+            return Promise.resolve();
+        let thisRef = this;
+        // Restart one after the other, so fast switching does not load plugins twice
+        let lastRestart = this.pluginRestart || Promise.resolve();
+        this.pluginRestart = lastRestart.catch(function () {
+            // A failed restart must not block the next one
+        }).then(function () {
+            thisRef.unloadPlugins();
+            return thisRef.loadPlugins();
+        });
+        return this.pluginRestart;
+    }
+
     /**
      * Get the name of the main source
      */
@@ -2116,5 +2341,69 @@ DEFINTION of SET:\n\
                 this.reload();
             }
         }
+    }
+
+    /**
+     * Calculates the sampling rate from the timestamps of the datasets.
+     *
+     * @param {WatchableSet[]|Object[]} sets Datasets, also plain objects e.g. from a JSON file
+     * @param {String} timeAttribute Name of the timestamp attribute
+     * @returns {Object|null} Sampling information, null without two different valid timestamps
+     */
+    calculateSamplingRate(sets, timeAttribute = 'ts') {
+        let timedSets = [];
+        let invalidTimestamps = 0;
+        for (let set of sets) {
+            if (!set)
+                continue;
+            set.swac_sampling_interval_sec = null;
+            set.swac_sampling_median_sec = null;
+            let value = set[timeAttribute];
+            // Also accepts the database format 2026-11-01 00:15:00 (e.g. exported with DBeaver)
+            if (typeof value === 'string')
+                value = value.trim().replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T');
+            let time = value === null || typeof value === 'undefined' || value === '' ? NaN : new Date(value).getTime();
+            if (!Number.isFinite(time)) {
+                invalidTimestamps++;
+                continue;
+            }
+            timedSets.push({set: set, time: time});
+        }
+        timedSets.sort(function (first, second) {
+            return first.time - second.time;
+        });
+
+        let differences = [];
+        let duplicateTimestamps = 0;
+        for (let i = 1; i < timedSets.length; i++) {
+            let difference = timedSets[i].time - timedSets[i - 1].time;
+            timedSets[i].set.swac_sampling_interval_sec = difference / 1000;
+            if (difference > 0)
+                differences.push(difference);
+            else
+                duplicateTimestamps++;
+        }
+        if (differences.length === 0)
+            return null;
+        differences.sort(function (first, second) {
+            return first - second;
+        });
+        let middle = Math.floor(differences.length / 2);
+        let median = differences.length % 2 ? differences[middle]
+                : Math.round((differences[middle - 1] + differences[middle]) / 2);
+        for (let entry of timedSets)
+            entry.set.swac_sampling_median_sec = median / 1000;
+
+        // Interval and rate are the same information: rate in Hz = 1 / interval in seconds
+        let intervalSeconds = median / 1000;
+        return {
+            intervalSeconds: intervalSeconds,
+            perSecond: 1 / intervalSeconds,
+            perHour: 3600 / intervalSeconds,
+            measurements: timedSets.length,
+            duplicateTimestamps: duplicateTimestamps,
+            invalidTimestamps: invalidTimestamps,
+            possibleGaps: differences.filter(difference => difference > 1.5 * median).length
+        };
     }
 }
