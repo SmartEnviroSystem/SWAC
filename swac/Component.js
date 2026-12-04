@@ -643,6 +643,27 @@ DEFINTION of SET:\n\
             }
         };
 
+        this.desc.funcs[1027] = {
+            name: 'calculateSamplingRate',
+            desc: 'Adds swac_sampling_interval_ms and swac_sampling_median_ms to the supplied datasets without saving them to the datasource. Uses ts by default; duplicate timestamps are excluded from the median.',
+            params: [{name: 'sets', type: 'WatchableSet[]', desc: 'Datasets to calculate.'},
+                {name: 'timeAttribute', type: 'string', desc: 'Timestamp attribute; defaults to ts.'}],
+            returns: {type: 'number|null', desc: 'Median positive interval in milliseconds, or null when no positive interval exists.'}
+        };
+
+        this.desc.funcs[1029] = {
+            name: 'getTimeBounds',
+            desc: 'Gets the first and the last timepoint of the sets loaded in the component.',
+            params: [{name: 'tsAttr', type: 'String', desc: 'Name of the attribute with the time information, defaults to ts.'}],
+            returns: {type: 'Object', desc: '{start: Date, end: Date} or null if there are no sets with time information.'}
+        };
+        this.desc.funcs[1030] = {
+            name: 'loadTimeBounds',
+            desc: 'Requests the first and the last timepoint available at the datasource of the component. The filters of the component are respected. Only one set is requested for each timepoint, the sets are not added to the component.',
+            params: [{name: 'tsAttr', type: 'String', desc: 'Name of the attribute with the time information, defaults to ts.'}],
+            returns: {type: 'Promise', desc: 'Promise that resolves to {start: Date, end: Date} or null if there are no sets with time information.'}
+        };
+
         // Documentation for events
         this.desc.events[1000] = {
             name: 'swac_Component_REQUESTOR.ID_lastSetFromRequestAdded',
@@ -879,6 +900,28 @@ DEFINTION of SET:\n\
             }, this);
         }
         return sorteddata;
+    }
+
+    // public function
+    getTimeBounds(tsAttr = 'ts') {
+        let sets = [];
+        for (let curSource in this.data) {
+            // Object.values skips the gaps between the ids
+            sets = sets.concat(Object.values(this.data[curSource].getSets()));
+        }
+        return Model.getTimeBounds(sets, tsAttr);
+    }
+
+    // public function
+    async loadTimeBounds(tsAttr = 'ts') {
+        let fromName = this.options.fromName || this.requestor?.fromName;
+        if (!fromName)
+            return null;
+        return Model.loadTimeBounds({
+            fromName: fromName,
+            fromWheres: this.options.fromWheres || this.requestor.fromWheres,
+            fromHeaders: this.options.fromHeaders
+        }, tsAttr);
     }
 
     //public function

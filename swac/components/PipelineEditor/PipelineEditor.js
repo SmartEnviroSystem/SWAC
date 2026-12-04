@@ -1,5 +1,10 @@
 import View from '../../View.js';
 import forms from './PipelineForms.js';
+import { createPipelineDraft, postPipelineDraft } from './PipelineBackendClient.js';
+import { loadPipelineActions } from './PipelineExecutionAdapter.js';
+import { listStoredPipelines, getStoredPipeline } from './PipelineStorageClient.js';
+import { mountPipelineBackendWorkbench } from './PipelineBackendWorkbench.js';
+import { isVisualDraft, buildVisualDefinition, readVisualDefinition, persistVisualRecord } from './PipelineVisualStorage.js';
 
 /**
  * PipelineEditor for SmartMonitoring.
@@ -80,6 +85,12 @@ export default class PipelineEditor extends View {
         this.expandButton = null;
         this.expandLabel = null;
         this.editorCard = null;
+
+        // Wiederholbare Schritte: 0 = erster, bisheriger Filter bzw. Skript.
+        this.currentFilterIndex = 0;
+        this.currentScriptIndex = 0;
+        this.backendSubmitting = false;
+        this.visualPersistenceBusy = false;
     }
 
 
@@ -97,6 +108,9 @@ export default class PipelineEditor extends View {
         this.initializeVariables();
         this.initializeUI();
         await this.loadData();
+        this.setupStoredPipelineBrowser();
+        this.setupVisualPersistence();
+        await this.refreshStoredPipelines();
 
         // Initiales Rendern von Flow und Details beim Start erzwingen (behebt das Leerbleiben beim Laden)
         this.renderFlow();
@@ -154,7 +168,9 @@ export default class PipelineEditor extends View {
             },
             consolidation: this.blankConsolidation(
                 'exampledata_timeseries_1week'
-            )
+            ),
+            extraFilters: [],
+            extraScripts: []
         });
 
         // Pipeline-Baum
@@ -175,6 +191,8 @@ export default class PipelineEditor extends View {
         this.newDraft = false;
         this.visualModel = null;
         this.scriptMode = 'existing';
+        this.currentFilterIndex = 0;
+        this.currentScriptIndex = 0;
 
         // Graph-Konfiguration
         this.graphSource = 'PmTreeNode';
@@ -298,13 +316,16 @@ export default class PipelineEditor extends View {
                     return;
                 }
 
-                this.pipeline.period = periodField ? periodField.value : '7 Tage';
-                this.pipeline.filter = {
-                    column,
-                    operator,
-                    value,
-                    enabled: Boolean(column && value)
+                const nextFilter = {
+                    column, operator, value, enabled: Boolean(column && value)
                 };
+                if (this.currentFilterIndex === 0) {
+                    this.pipeline.period = periodField ? periodField.value : '7 Tage';
+                    this.pipeline.filter = nextFilter;
+                } else {
+                    this.getActiveFilterStep().period = periodField ? periodField.value : '7 Tage';
+                    this.getActiveFilterStep().filter = nextFilter;
+                }
             }
 
             if (this.currentStep === 'consolidation') {
@@ -344,6 +365,7 @@ export default class PipelineEditor extends View {
             }
 
             if (this.currentStep === 'script') {
+                const activeScript = this.getActiveScriptStep();
                 if (this.scriptMode === 'job') {
                     const jobField = this.$('fieldJob');
                     const jobName = jobField ? jobField.value : '';
@@ -354,11 +376,11 @@ export default class PipelineEditor extends View {
                         return;
                     }
 
-                    this.pipeline.jobId = job.id;
-                    this.pipeline.script = job.name;
-                    this.pipeline.scriptType = 'job';
-                    this.pipeline.description = job.desc || '';
-                    this.pipeline.parameter = '';
+                    activeScript.jobId = job.id;
+                    activeScript.script = job.name;
+                    activeScript.scriptType = 'job';
+                    activeScript.description = job.desc || '';
+                    activeScript.parameter = '';
 
                     this.renderFlow?.();
 
@@ -416,16 +438,17 @@ export default class PipelineEditor extends View {
                         this.ownScripts.push(custom);
                     }
 
-                    this.pipeline.script = name;
-                    this.pipeline.jobId = null;
-                    this.pipeline.scriptType = 'custom';
-                    this.pipeline.description = custom.description;
-                    this.pipeline.parameter = custom.parameter;
+                    activeScript.script = name;
+                    activeScript.jobId = null;
+                    activeScript.scriptType = 'custom';
+                    activeScript.description = custom.description;
+                    activeScript.parameter = custom.parameter;
 
                     this.scriptMode = 'existing';
 
                     this.renderFlow?.();
                     this.renderDetails?.();
+        this.renderPipelineActionForm();
 
                     this.showMessage?.(`Eigenes Skript „${name}“ wurde zur Skriptliste hinzugefügt.`);
                     return;
@@ -435,16 +458,16 @@ export default class PipelineEditor extends View {
                 const descField = this.$('fieldDescription');
                 const paramField = this.$('fieldParameter');
 
-                this.pipeline.script = scriptField ? scriptField.value : '';
-                this.pipeline.jobId = null;
+                activeScript.script = scriptField ? scriptField.value : '';
+                activeScript.jobId = null;
 
                 const ownScripts = this.ownScripts || [];
-                this.pipeline.scriptType = ownScripts.some(
-                    script => script.name === this.pipeline.script
+                activeScript.scriptType = ownScripts.some(
+                    script => script.name === activeScript.script
                 ) ? 'custom' : 'predefined';
 
-                this.pipeline.description = descField ? descField.value : '';
-                this.pipeline.parameter = paramField ? paramField.value : '';
+                activeScript.description = descField ? descField.value : '';
+                activeScript.parameter = paramField ? paramField.value : '';
             }
 
             if (this.currentStep === 'target') {
@@ -501,7 +524,9 @@ export default class PipelineEditor extends View {
                         targetConfig: { format: 'table', writeMode: 'replace', includeTimestamp: true },
                         consolidation: typeof this.blankConsolidation === 'function'
                             ? this.blankConsolidation()
-                            : {}
+                            : {},
+                        extraFilters: [],
+                        extraScripts: []
                     },
                     isDraft: true
                 };
@@ -514,18 +539,533 @@ export default class PipelineEditor extends View {
             });
         }
 
-        /*
-         * Registriert den Klick-Handler für die Schaltfläche zum Speichern
-         * der Pipeline.
-         * Zeigt einen Hinweis an, dass die dauerhafte Speicherung
-         * derzeit noch nicht implementiert ist.
-         */
+        // Ausdrücklich nur der Konfigurationstest; KEINE Job-Ausführung oder Datenbank-Speicherung.
         const savePipelineBtn = this.$('savePipeline');
         if (savePipelineBtn) {
-            savePipelineBtn.addEventListener('click', () => {
-                this.showMessage?.('Die dauerhafte Speicherung ist noch nicht angebunden.');
-            });
+            savePipelineBtn.addEventListener('click', () => this.sendPipelineConfiguration());
         }
+    }
+
+    // SWAC VisualModel drafts are stored in the SAME SmartData table, but with a
+    // separate, explicitly non-executable schema. SmartDataJobs graphs stay untouched.
+    setupVisualPersistence() {
+        this.$('visualDbCreate')?.addEventListener('click', () => void this.persistVisualTree('POST'));
+        this.$('visualDbUpdate')?.addEventListener('click', () => void this.persistVisualTree('PUT'));
+        this.$('visualDbName')?.addEventListener('change', event => {
+            const tree = (this.pipelineTrees || []).find(t => t.id === this.activeTreeId);
+            if (tree && event.target.value.trim()) {
+                tree.name = event.target.value.trim();
+                this.renderFlow();
+            }
+        });
+        this.syncVisualPersistenceUi();
+    }
+
+    syncVisualPersistenceUi() {
+        const tree = (this.pipelineTrees || []).find(t => t.id === this.activeTreeId);
+        const name = this.$('visualDbName');
+        if (name && tree) name.value = tree.name;
+        const update = this.$('visualDbUpdate');
+        if (update) update.disabled = !tree?.storedVisualId || this.visualPersistenceBusy;
+        const status = this.$('visualDbStatus');
+        if (status) status.textContent = tree?.storedVisualId
+            ? `VisualModel-Entwurf: Datenbank-ID ${tree.storedVisualId} · nicht ausführbar.`
+            : 'Lokaler VisualModel-Baum · noch nicht in PostgreSQL gespeichert.';
+    }
+
+    async persistVisualTree(method) {
+        if (this.visualPersistenceBusy) return;
+        const status = this.$('visualDbStatus');
+        const tree = (this.pipelineTrees || []).find(t => t.id === this.activeTreeId);
+        try {
+            if (!tree) throw new Error('Kein VisualModel-Baum ausgewählt.');
+            const name = this.$('visualDbName')?.value?.trim() || '';
+            const definition = buildVisualDefinition(tree, this.ownScripts || []);
+            if (method === 'PUT' && !tree.storedVisualId) {
+                throw new Error('Dieser Baum wurde noch nicht gespeichert. Bitte zuerst POST verwenden.');
+            }
+            const verb = method === 'PUT' ? `VisualModel-Datenbank-ID ${tree.storedVisualId} aktualisieren?`
+                : 'VisualModel-Entwurf neu in PostgreSQL speichern?';
+            const containsScripts = definition.visualModel.ownScripts.length > 0;
+            const warning = containsScripts
+                ? '\nEigener Python-Code wird als ENTWURF mitgespeichert (nicht bereitgestellt oder ausgeführt).'
+                : '';
+            if (!window.confirm(`${verb}\nQuelle/Filter/Konsolidierung/Skript/Ziel werden als NICHT AUSFÜHRBARER Entwurf gespeichert.${warning}\nBitte keine Geheimnisse in den Parametern ablegen.`)) return;
+            this.visualPersistenceBusy = true;
+            for (const id of ['visualDbCreate', 'visualDbUpdate']) {
+                const button = this.$(id);
+                if (button) button.disabled = true;
+            }
+            if (status) status.textContent = 'SWAC-Entwurf wird in SmartData gespeichert und per GET geprüft...';
+            const saved = await persistVisualRecord({
+                method, name, definition,
+                id: tree.storedVisualId,
+                baseline: tree.storedVisualBaseline
+            });
+            tree.name = saved.name;
+            tree.storedVisualId = Number(saved.id);
+            tree.storedVisualBaseline = {name:saved.name,definition:saved.definition};
+            tree.isDraft = true; // Persisted draft, NOT an executable pipeline.
+            this.renderFlow();
+            await this.refreshStoredPipelines();
+            const select = this.$('storedPipelineSelect');
+            if (select) select.value = String(saved.id);
+            this.syncVisualPersistenceUi();
+            if (status) status.textContent = `Erfolgreich per GET geprüft: VisualModel-Entwurf ID ${saved.id}. Kein Job ausgeführt.`;
+        } catch (error) {
+            if (status) status.textContent = `Speichern fehlgeschlagen: ${error.message}`;
+        } finally {
+            this.visualPersistenceBusy = false;
+            const button = this.$('visualDbCreate');
+            if (button) button.disabled = false;
+            const update = this.$('visualDbUpdate');
+            if (update) update.disabled = !tree?.storedVisualId;
+        }
+    }
+
+    async loadStoredVisualTree(preloaded = null) {
+        const select = this.$('storedPipelineSelect');
+        const status = this.$('storedPipelineStatus');
+        try {
+            if (!preloaded && !select?.value) throw new Error('Bitte eine gespeicherte Pipeline auswählen.');
+            const record = preloaded || await getStoredPipeline(select.value);
+            const parsed = readVisualDefinition(record.definition);
+            // Never replace a local custom script silently with different source code.
+            for (const incoming of parsed.ownScripts) {
+                const existing = (this.ownScripts || []).find(s => s.name === incoming.name);
+                if (existing && (existing.name !== incoming.name || existing.code !== incoming.code ||
+                    String(existing.description || '') !== String(incoming.description || '') ||
+                    String(existing.parameter || '') !== String(incoming.parameter || ''))) {
+                    throw new Error(`Eigenes Skript '${incoming.name}' existiert lokal mit anderem Code. Bitte zuerst einen Namenskonflikt lösen.`);
+                }
+            }
+            const alreadyOpen = (this.pipelineTrees || []).find(t => t.storedVisualId === Number(record.id));
+            if (alreadyOpen && !window.confirm(`VisualModel ID ${record.id} ist bereits lokal geöffnet. Nochmals als eigenen Baum laden?`)) return;
+            this.closeBackendPipelineView();
+            const tree = {
+                id: this.nextTreeId++, name: String(record.name || `VisualModel ${record.id}`),
+                data: parsed.data, isDraft: true,
+                storedVisualId: Number(record.id),
+                storedVisualBaseline: {name:record.name,definition:record.definition}
+            };
+            for (const script of parsed.ownScripts) {
+                if (!(this.ownScripts || []).some(s => s.name === script.name)) this.ownScripts.push(script);
+            }
+            this.pipelineTrees.push(tree);
+            this.activateTree(tree.id, 'source');
+            if (status) status.textContent = `SWAC-VisualModel ID ${record.id} geladen: alle fünf Bausteine als Entwurf, nicht ausführbar.`;
+        } catch (error) {
+            if (status) status.textContent = `VisualModel-Laden fehlgeschlagen: ${error.message}`;
+        }
+    }
+
+    // SmartData browser: supports both persisted SWAC drafts and separate backend graphs.
+    setupStoredPipelineBrowser() {
+        this.$('storedPipelinesRefresh')?.addEventListener('click', () => {
+            void this.refreshStoredPipelines();
+        });
+        this.$('storedPipelinesNewBackend')?.addEventListener('click', () => this.openNewStoredBackendPipeline());
+        this.$('storedPipelinesLoad')?.addEventListener('click', () => {
+            void this.loadStoredPipelineIntoBackendView();
+        });
+        this.$('storedPipelinesLoadVisual')?.addEventListener('click', () => {
+            void this.loadStoredVisualTree();
+        });
+        this.$('backendPipelineClose')?.addEventListener('click', () => {
+            this.closeBackendPipelineView();
+        });
+        this.$('storedPipelinesView')?.addEventListener('click', () => {
+            void this.showStoredPipeline();
+        });
+    }
+
+    async refreshStoredPipelines() {
+        const select = this.$('storedPipelineSelect');
+        const status = this.$('storedPipelineStatus');
+        if (!select || !status) return;
+        const previous = select.value;
+        select.disabled = true;
+        status.textContent = 'Pipelines werden geladen...';
+        try {
+            const records = await listStoredPipelines();
+            select.replaceChildren();
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'Pipeline auswÃ¤hlen';
+            select.appendChild(placeholder);
+            for (const record of records) {
+                const id = Number(record.id);
+                if (!Number.isSafeInteger(id) || id <= 0) continue;
+                const option = document.createElement('option');
+                option.value = String(id);
+                option.textContent = `${record.name || 'Pipeline'} (ID ${id})${isVisualDraft(record.definition) ? ' · SWAC-Entwurf' : ''}`;
+                select.appendChild(option);
+            }
+            if ([...select.options].some(option => option.value === previous)) select.value = previous;
+            status.textContent = `${select.options.length - 1} Pipeline(s) aus SmartData geladen.`;
+        } catch (error) {
+            status.textContent = `SmartData-Laden fehlgeschlagen: ${error.message}`;
+        } finally {
+            select.disabled = false;
+        }
+    }
+
+    // Loads the real persisted graph, without treating it as an editable 5-block SWAC draft.
+    // True editable backend graph, separated from the local 5-block SWAC draft.
+    async loadStoredPipelineIntoBackendView() {
+        const select = this.$('storedPipelineSelect');
+        const status = this.$('storedPipelineStatus');
+        if (!select?.value) {
+            if (status) status.textContent = 'Bitte eine gespeicherte Pipeline auswählen.';
+            return;
+        }
+        if (status) status.textContent = 'Backend-Pipeline wird geladen...';
+        try {
+            const record = await getStoredPipeline(select.value);
+            if (isVisualDraft(record.definition)) {
+                await this.loadStoredVisualTree(record);
+                return;
+            }
+            this.openBackendRecordEditor(record);
+            if (status) status.textContent = `Pipeline ${record.id} zur Bearbeitung geladen (Backend-Graph).`;
+        } catch (error) {
+            if (status) status.textContent = `Laden fehlgeschlagen: ${error.message}`;
+        }
+    }
+
+    openNewStoredBackendPipeline() {
+        const record = {
+            id: null,
+            name: 'Neue Backend-Pipeline',
+            definition: {
+                entry: 'check',
+                steps: {
+                    check: {
+                        action: 'CheckNet',
+                        params: {
+                            url: 'http://localhost:8080/SmartDataJobs/smartdatajobs/pipelineexecution/getActionsDescription',
+                            statuscode: 200,
+                            requestmethod: 'GET'
+                        }
+                    }
+                },
+                connections: []
+            }
+        };
+        this.openBackendRecordEditor(record);
+        const status = this.$('storedPipelineStatus');
+        if (status) status.textContent = 'Neue Backend-Pipeline lokal erstellt, noch NICHT gespeichert.';
+    }
+
+    openBackendRecordEditor(record) {
+        const viewer = this.$('backendPipelineViewer');
+        if (!viewer) throw new Error('Backend-Pipeline-Viewer fehlt.');
+        const section = viewer.closest('section[aria-label="Pipeline-Editor"]');
+        if (!section) throw new Error('Pipeline-Editor-Bereich fehlt.');
+        this.closeBackendPipelineView();
+        this.backendViewerHidden = [...section.children]
+            .filter(el => el !== viewer && !el.classList.contains('pm-card-head'))
+            .map(el => ({ element: el, display: el.style.display }));
+        for (const item of this.backendViewerHidden) item.element.style.display = 'none';
+        const settings = this.root.querySelector('section.pm-settings');
+        if (settings) {
+            this.backendSettingsHidden = { element: settings, display: settings.style.display };
+            settings.style.display = 'none';
+        }
+        viewer.hidden = false;
+        viewer.style.display = 'block';
+        try {
+            this.backendWorkbench = mountPipelineBackendWorkbench({
+                viewer,
+                record,
+                actions: this.pipelineActions || [],
+                onClose: () => this.closeBackendPipelineView(),
+                onSaved: async saved => {
+                    await this.refreshStoredPipelines();
+                    const select = this.$('storedPipelineSelect');
+                    if (select) select.value = String(saved.id);
+                    const status = this.$('storedPipelineStatus');
+                    if (status) status.textContent = `Pipeline ${saved.id} in SmartData gespeichert und geprüft.`;
+                }
+            });
+        } catch (error) {
+            this.closeBackendPipelineView();
+            throw error;
+        }
+        viewer.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+    }
+
+    closeBackendPipelineView() {
+        this.backendWorkbench?.destroy?.();
+        this.backendWorkbench = null;
+        for (const item of this.backendViewerHidden || []) item.element.style.display = item.display;
+        this.backendViewerHidden = [];
+        if (this.backendSettingsHidden) {
+            this.backendSettingsHidden.element.style.display = this.backendSettingsHidden.display;
+            this.backendSettingsHidden = null;
+        }
+        const viewer = this.$('backendPipelineViewer');
+        if (viewer) {
+            viewer.hidden = true;
+            viewer.style.display = 'none';
+        }
+    }
+    async showStoredPipeline() {
+        const select = this.$('storedPipelineSelect');
+        const status = this.$('storedPipelineStatus');
+        const preview = this.$('storedPipelineJson');
+        const details = this.$('storedPipelineJsonDetails');
+        if (!select?.value || !status || !preview || !details) {
+            if (status) status.textContent = 'Bitte zuerst eine Pipeline auswÃ¤hlen.';
+            return;
+        }
+        try {
+            const record = await getStoredPipeline(select.value);
+            preview.textContent = JSON.stringify({
+                id: record.id,
+                name: record.name,
+                definition: record.definition
+            }, null, 2);
+            details.open = true;
+            status.textContent = `Pipeline ${record.id} geladen (JSON-Ansicht, VisualModel unverÃ¤ndert).`;
+        } catch (error) {
+            status.textContent = `Pipeline konnte nicht geladen werden: ${error.message}`;
+        }
+    }
+    async loadPipelineActionCatalog() {
+        const status = this.$('pipelineActionsStatus');
+
+        try {
+            this.pipelineActions = await loadPipelineActions();
+            this.pipelineActionsError = null;
+
+            if (status) {
+                const names = this.pipelineActions.map(a => a.name);
+                status.textContent =
+                    `Pipeline-Actions geladen (${names.length}): ${names.join(', ')}`;
+            }
+        } catch (error) {
+            this.pipelineActions = [];
+            this.pipelineActionsError = error;
+
+            if (status) {
+                status.textContent =
+                    `Pipeline-Actions konnten nicht geladen werden: ${error.message}`;
+            }
+
+            console.error('PipelineEditor: Pipeline-API:', error);
+        }
+    }
+
+    renderPipelineActionForm() {
+        const host = this.$('pipelineActionPanel');
+        if (!host) return;
+        host.replaceChildren();
+
+        const kind = this.currentStep;
+        if (kind !== 'script') {
+            host.hidden = true;
+            return;
+        }
+        host.hidden = false;
+
+        const tree = (this.pipelineTrees || [])
+            .find(t => t.id === this.activeTreeId);
+        const catalog = this.pipelineActions || [];
+
+        if (!tree || !catalog.length) {
+            host.textContent = 'Keine Pipeline-Actions verfügbar.';
+            return;
+        }
+
+        const allowed = kind === 'source'
+            ? ['ReadData']
+            : kind === 'target'
+                ? ['WriteData']
+                : catalog.map(a => a.name);
+
+        const actions = catalog.filter(a => allowed.includes(a.name));
+
+        if (!actions.length) {
+            host.textContent = 'Passende Backend-Action nicht gefunden.';
+            return;
+        }
+
+        const index = kind === 'script'
+            ? (this.currentScriptIndex || 0) : 0;
+        const key = `${kind}:${index}`;
+
+        tree.data.pipelineExecutionDrafts ||= {};
+        const drafts = tree.data.pipelineExecutionDrafts;
+
+        if (!drafts[key] ||
+            !actions.some(a => a.name === drafts[key].action)) {
+            drafts[key] = {
+                action: kind === 'script' &&
+                    actions.some(a => a.name === 'PythonScript')
+                    ? 'PythonScript' : actions[0].name,
+                params: {}
+            };
+        }
+
+        const title = document.createElement('div');
+        title.className = 'pm-script-subheading';
+        title.textContent = 'Verarbeitung auswählen';
+        host.appendChild(title);
+
+        const selectorField = document.createElement('div');
+        selectorField.className = 'pm-field';
+
+        const selectorLabel = document.createElement('label');
+        selectorLabel.textContent = 'Action auswählen';
+        selectorLabel.htmlFor = 'pipelineActionSelect';
+
+        const selector = document.createElement('select');
+        selector.id = 'pipelineActionSelect';
+
+        actions.forEach(action => {
+            const option = document.createElement('option');
+            option.value = action.name;
+            option.textContent = action.name;
+            selector.appendChild(option);
+        });
+
+        selector.value = drafts[key].action;
+        selector.disabled = kind !== 'script';
+        selectorField.append(selectorLabel, selector);
+        host.appendChild(selectorField);
+
+        const fields = document.createElement('div');
+        host.appendChild(fields);
+
+        const previewTitle = document.createElement('summary');
+        previewTitle.textContent = 'Technische JSON-Vorschau';
+        const technicalDetails = document.createElement('details');
+        technicalDetails.appendChild(previewTitle);
+        host.appendChild(technicalDetails);
+
+        const preview = document.createElement('pre');
+        preview.className = 'pm-custom-code-preview';
+        preview.style.whiteSpace = 'pre-wrap';
+        preview.style.overflowWrap = 'anywhere';
+        technicalDetails.appendChild(preview);
+
+        const note = document.createElement('p');
+        note.className = 'pm-field-help';
+        note.textContent =
+            'Nur lokale Konfiguration. Noch keine Speicherung in PostgreSQL und keine Ausführung.';
+        host.appendChild(note);
+
+        const drawFields = () => {
+            fields.replaceChildren();
+            const draft = drafts[key];
+            const action = actions.find(a => a.name === draft.action);
+
+            const updatePreview = () => {
+                const params = {};
+                try {
+                    const essential = {
+                PythonScript: ['scriptPath', 'parameters', 'timeoutSeconds'],
+                CheckNet: ['url', 'statuscode', 'requestmethod'],
+                CommandExecution: ['command', 'parameter']
+            };
+
+            const paramsToShow = (action.params || []).filter(param =>
+                essential[draft.action]
+                    ? essential[draft.action].includes(param.name)
+                    : param.optional === false
+            );
+
+            for (const param of paramsToShow) {
+                        const raw = draft.params[param.name];
+                        if (raw === undefined || raw.trim() === '') continue;
+
+                        if (param.type === 'int') {
+                            const number = Number(raw);
+                            if (!Number.isSafeInteger(number)) {
+                                throw new Error(param.name + ': ganze Zahl erforderlich');
+                            }
+                            params[param.name] = number;
+                        } else if (param.type === 'json') {
+                            params[param.name] = JSON.parse(raw);
+                        } else {
+                            params[param.name] = raw;
+                        }
+                    }
+
+                    preview.textContent = JSON.stringify({
+                        action: draft.action,
+                        params
+                    }, null, 2);
+                } catch (error) {
+                    preview.textContent =
+                        'Ungültiger Parameter: ' + error.message;
+                }
+            };
+
+            const essential = {
+                PythonScript: ['scriptPath', 'parameters', 'timeoutSeconds'],
+                CheckNet: ['url', 'statuscode', 'requestmethod'],
+                CommandExecution: ['command', 'parameter']
+            };
+
+            const paramsToShow = (action.params || []).filter(param =>
+                essential[draft.action]
+                    ? essential[draft.action].includes(param.name)
+                    : param.optional === false
+            );
+
+            for (const param of paramsToShow) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'pm-field';
+
+                const label = document.createElement('label');
+                label.textContent = param.name +
+                    (param.optional === false ? ' *' : '');
+
+                const input = param.type === 'json'
+                    ? document.createElement('textarea')
+                    : document.createElement('input');
+
+                if (param.type !== 'json') {
+                    input.type = param.type === 'int'
+                        ? 'number' : 'text';
+                    if (param.type === 'int') input.step = '1';
+                } else {
+                    input.rows = 3;
+                    input.placeholder = '{}';
+                }
+
+                input.value = draft.params[param.name] || '';
+                input.addEventListener('input', () => {
+                    draft.params[param.name] = input.value;
+                    updatePreview();
+                });
+
+                wrapper.append(label, input);
+
+                if (param.description) {
+                    const hint = document.createElement('span');
+                    hint.className = 'pm-field-help';
+                    hint.textContent = param.description;
+                    wrapper.appendChild(hint);
+                }
+
+                fields.appendChild(wrapper);
+            }
+
+            updatePreview();
+        };
+
+        selector.addEventListener('change', () => {
+            drafts[key] = {
+                action: selector.value,
+                params: {}
+            };
+            drawFields();
+        });
+
+        drawFields();
     }
 
     async loadData() {
@@ -533,6 +1073,8 @@ export default class PipelineEditor extends View {
         await this.loadExistingJobs();
         await this.loadJobParams();
         await this.loadActionDescriptions();
+        await this.loadPipelineActionCatalog();
+        this.renderPipelineActionForm();
         await this.initializeVisualModel();
     }
 
@@ -560,7 +1102,7 @@ export default class PipelineEditor extends View {
 
         // Bisherige Auswahl speichern
         const selectedBefore = select.value ||
-            (this.pipeline?.scriptType === 'job' ? String(this.pipeline.jobId || '') : '');
+            (this.getActiveScriptStep()?.scriptType === 'job' ? String(this.getActiveScriptStep().jobId || '') : '');
 
         // Alte Dropdown Einträge entfernen.
         select.replaceChildren();
@@ -824,6 +1366,137 @@ export default class PipelineEditor extends View {
         }
     }
 
+    // Der erste Schritt bleibt mit der bisherigen Datenstruktur kompatibel.
+    getActiveFilterStep() {
+        const p = this.pipeline;
+        if (!p) return null;
+        if (this.currentFilterIndex === 0) return { period: p.period, filter: p.filter };
+        p.extraFilters ||= [];
+        return p.extraFilters[this.currentFilterIndex - 1] || null;
+    }
+
+    getActiveScriptStep() {
+        const p = this.pipeline;
+        if (!p) return null;
+        if (this.currentScriptIndex === 0) return p;
+        p.extraScripts ||= [];
+        return p.extraScripts[this.currentScriptIndex - 1] || null;
+    }
+
+    getFilterSteps(p) {
+        return [{ period: p.period || '7 Tage', filter: p.filter || {} }, ...(p.extraFilters || [])];
+    }
+
+    getScriptSteps(p) {
+        return [p, ...(p.extraScripts || [])];
+    }
+
+    addRepeatedStep(type) {
+        const p = this.pipeline;
+        if (!p || !['filter', 'script'].includes(type)) return;
+        if (type === 'filter') {
+            p.extraFilters ||= [];
+            if (p.extraFilters.length >= 19) return this.showMessage('Maximal 20 Filter erlaubt.');
+            p.extraFilters.push({ period: '7 Tage', filter: { column: '', operator: 'gt', value: '', enabled: false } });
+            this.selectStep('filter', p.extraFilters.length);
+        } else {
+            p.extraScripts ||= [];
+            if (p.extraScripts.length >= 19) return this.showMessage('Maximal 20 Skript-/Job-Schritte erlaubt.');
+            p.extraScripts.push({ script: '', scriptType: 'predefined', jobId: null, description: '', parameter: '' });
+            this.selectStep('script', p.extraScripts.length);
+        }
+        this.showMessage('Neuer Schritt angelegt. Bitte konfigurieren und übernehmen.');
+    }
+
+    deleteRepeatedStep(type) {
+        const field = type === 'filter' ? 'extraFilters' : 'extraScripts';
+        const index = type === 'filter' ? this.currentFilterIndex : this.currentScriptIndex;
+        if (!index) return this.showMessage('Der erste Schritt bleibt erhalten.');
+        this.pipeline[field].splice(index - 1, 1);
+        this.selectStep(type, Math.max(0, index - 1));
+    }
+
+    moveRepeatedStep(type, delta) {
+        const isFilter = type === 'filter';
+        const index = isFilter ? this.currentFilterIndex : this.currentScriptIndex;
+        const data = this.pipeline;
+        const list = isFilter ? this.getFilterSteps(data) : this.getScriptSteps(data).map(step => ({
+            script: step.script || '', scriptType: step.scriptType || 'predefined',
+            jobId: step.jobId ?? null, description: step.description || '', parameter: step.parameter || ''
+        }));
+        const next = index + delta;
+        if (next < 0 || next >= list.length) return;
+        [list[index], list[next]] = [list[next], list[index]];
+        if (isFilter) {
+            data.period = list[0].period;
+            data.filter = list[0].filter;
+            data.extraFilters = list.slice(1);
+        } else {
+            Object.assign(data, list[0]);
+            data.extraScripts = list.slice(1);
+        }
+        this.selectStep(type, next);
+    }
+
+    setupRepeatedControls(type) {
+        const form = this.$('detailsForm');
+        if (!form) return;
+        const isFilter = type === 'filter';
+        const current = isFilter ? this.currentFilterIndex : this.currentScriptIndex;
+        const count = 1 + ((isFilter ? this.pipeline.extraFilters : this.pipeline.extraScripts) || []).length;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'pm-repeat-controls';
+        const title = document.createElement('label');
+        title.textContent = `${isFilter ? 'Filter' : 'Skript / Job'} auswählen (${count})`;
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', `${type} Schritt auswählen`);
+        for (let i = 0; i < count; i++) select.add(new Option(`${isFilter ? 'Filter' : 'Skript / Job'} ${i + 1}`, String(i)));
+        select.value = String(Math.min(current, count - 1));
+        select.addEventListener('change', () => this.selectStep(type, Number(select.value)));
+        wrapper.append(title, select);
+        const toolbar = document.createElement('div');
+        toolbar.className = 'pm-repeat-actions';
+        for (const [text, action, disabled] of [
+            [`+ ${isFilter ? 'Filter' : 'Skript / Job'}`, () => this.addRepeatedStep(type), false],
+            ['↑', () => this.moveRepeatedStep(type, -1), current === 0],
+            ['↓', () => this.moveRepeatedStep(type, 1), current >= count - 1],
+            ['Entfernen', () => this.deleteRepeatedStep(type), current === 0]
+        ]) {
+            const button = document.createElement('button');
+            button.type = 'button'; button.className = 'pm-repeat-btn';
+            button.textContent = text; button.disabled = disabled;
+            button.addEventListener('click', action); toolbar.appendChild(button);
+        }
+        wrapper.appendChild(toolbar);
+        const note = document.createElement('small');
+        note.className = 'pm-field-help';
+        note.textContent = 'Änderungen am aktuellen Schritt zuerst mit „Änderungen übernehmen“ bestätigen.';
+        wrapper.appendChild(note);
+        form.prepend(wrapper);
+    }
+
+    async sendPipelineConfiguration() {
+        if (this.backendSubmitting) return;
+        const endpoint = this.$('pipelineBackendEndpoint')?.value?.trim() || '';
+        if (!endpoint) return this.showMessage('Bitte zuerst einen Backend-Testendpunkt angeben.');
+        const tree = (this.pipelineTrees || []).find(t => t.id === this.activeTreeId);
+        if (!tree) return this.showMessage('Keine Pipeline ausgewählt.');
+        const payload = createPipelineDraft(tree);
+        const button = this.$('savePipeline');
+        this.backendSubmitting = true;
+        if (button) button.disabled = true;
+        try {
+            const response = await postPipelineDraft(endpoint, payload);
+            const hint = response?.message || 'Backend hat die Konfiguration empfangen.';
+            this.showMessage(`Backend-Antwort: ${hint} (keine Pipeline ausgeführt).`);
+        } catch (error) {
+            this.showMessage(`Backend-Test fehlgeschlagen: ${error.message}`);
+        } finally {
+            this.backendSubmitting = false;
+            if (button) button.disabled = false;
+        }
+    }
+
     /**
      * Aktualisiert die Vorschau aller Pipeline-Schritte und markiert den
      * aktuell ausgewählten Baustein.
@@ -837,17 +1510,21 @@ export default class PipelineEditor extends View {
         // 1. Vorschauen für die einzelnen Schritte aktualisieren
         this.$('sourcePreview').textContent = p.source || 'Bitte auswählen';
 
-        const filter = p.filter || { column: '', operator: 'gt', value: '', enabled: false };
-        this.$('filterPreview').textContent = filter.enabled
-            ? `${p.period} · ${filter.column} ${filter.operator} ${filter.value}`
-            : `Zeitraum: ${p.period || ''}`;
+        const filter = this.getActiveFilterStep() || {};
+        const filterState = filter.filter || { column: '', operator: 'gt', value: '', enabled: false };
+        const filterCount = 1 + (p.extraFilters || []).length;
+        this.$('filterPreview').textContent = filterState.enabled
+            ? `${filterCount} Filter · ${filter.period} · ${filterState.column} ${filterState.operator} ${filterState.value}`
+            : `${filterCount} Filter · Zeitraum: ${filter.period || ''}`;
 
         const cons = p.consolidation || {};
         this.$('consolidationPreview').textContent = cons.configured
             ? `${cons.source_a} + ${cons.source_b} · ${cons.matching_mode}`
             : 'Noch nicht konfiguriert';
 
-        this.$('scriptPreview').textContent = p.script || 'Bitte auswählen';
+        const activeScript = this.getActiveScriptStep() || {};
+        const scriptCount = 1 + (p.extraScripts || []).length;
+        this.$('scriptPreview').textContent = `${scriptCount} Schritt(e) · ${activeScript.script || 'Bitte auswählen'}`;
 
         const targetConfig = p.targetConfig || { format: 'table', writeMode: 'replace' };
         this.$('targetPreview').textContent = p.target
@@ -912,7 +1589,7 @@ export default class PipelineEditor extends View {
 
             const status = document.createElement('span');
             status.className = 'pm-tree-status';
-            status.textContent = `${tree.isDraft ? 'Entwurf · ' : ''}5 Schritte · Baum ${tree.id}`;
+            status.textContent = `${tree.storedVisualId ? 'DB ' + tree.storedVisualId + ' · ' : ''}${tree.isDraft ? 'Entwurf · ' : ''}${5 + (tree.data?.extraFilters?.length || 0) + (tree.data?.extraScripts?.length || 0)} Schritte · Baum ${tree.id}`;
 
             button.append(title, status);
             button.addEventListener('click', () => this.activateTree(tree.id));
@@ -930,7 +1607,7 @@ export default class PipelineEditor extends View {
      * @param {number} id - ID des zu aktivierenden Pipeline-Baums.
      * @param {string} [step] - Optionaler Bearbeitungsschritt.
      */
-    activateTree(id, step) {
+    activateTree(id, step, stepIndex = null) {
         const trees = this.pipelineTrees || [];
         const tree = trees.find(item => item.id === id);
         if (!tree) return;
@@ -938,11 +1615,14 @@ export default class PipelineEditor extends View {
         this.activeTreeId = tree.id;
         this.pipeline = tree.data;
         this.newDraft = tree.isDraft;
+        this.syncVisualPersistenceUi();
+        this.currentFilterIndex = 0;
+        this.currentScriptIndex = 0;
         this.scriptMode = this.pipeline?.scriptType === 'job' ? 'job' : 'existing';
 
         // Klassenkontext: this.selectStep aufrufen
         if (typeof this.selectStep === 'function') {
-            this.selectStep(step || (tree.isDraft ? 'source' : 'script'));
+            this.selectStep(step || (tree.isDraft ? 'source' : 'script'), stepIndex);
         }
 
         // Viewport-Scrollen korrigieren und absichern
@@ -964,230 +1644,123 @@ export default class PipelineEditor extends View {
      * Aktualisiert anschließend die grafische Darstellung.
      */
     renderVisualTree() {
-        if (!this.visualModel?.stage || !this.visualModel?.layer || !window.Konva) {
-            return;
-        }
-
+        if (!this.visualModel?.stage || !this.visualModel?.layer || !window.Konva) return;
         const vm = this.visualModel;
         const K = window.Konva;
         const trees = this.pipelineTrees || [];
-        const columnWidth = this.graphColumn || 220; // Fallback, falls graphColumn nicht definiert
-
-        const canvasWidth = Math.max(
-            760,
-            trees.length * columnWidth + 70
-        );
-
+        const columnWidth = this.graphColumn || 375;
         const nodeWidth = 170;
         const nodeHeight = 65;
-
-        const rows = {
-            source: 80,
-            consolidation: 192,
-            filter: 304,
-            script: 416,
-            target: 528
-        };
-
+        const interval = 112;
+        const baseY = 80;
         const colors = {
-            source: '#138b70',
-            consolidation: '#8057c4',
-            filter: '#2c7cbe',
-            script: '#bc852d',
-            target: '#c65e80'
+            source: '#138b70', consolidation: '#8057c4',
+            filter: '#2c7cbe', script: '#bc852d', target: '#c65e80'
         };
-
+        const longest = Math.max(5, ...trees.map(tree =>
+            5 + (tree.data?.extraFilters?.length || 0) + (tree.data?.extraScripts?.length || 0)
+        ));
+        const height = Math.max(685, baseY + interval * (longest - 1) + nodeHeight + 40);
+        const canvasWidth = Math.max(760, trees.length * columnWidth + 70);
         vm.requestor.style.width = `${canvasWidth}px`;
+        vm.requestor.style.height = `${height}px`;
         vm.stage.width(canvasWidth);
-        vm.stage.height(this.graphHeight || 650);
+        vm.stage.height(height);
         vm.layer.destroyChildren();
 
-        const addArrow = (ax, ay, bx, by) => {
-            vm.layer.add(new K.Arrow({
-                points: [ax, ay, bx, by],
-                stroke: '#91a4b9',
-                fill: '#91a4b9',
-                strokeWidth: 2,
-                pointerLength: 8,
-                pointerWidth: 8,
-                listening: false
-            }));
-        };
-
-        const addNode = (tree, x, y, step, title, subtitle) => {
-            const selected = tree.id === this.activeTreeId && this.currentStep === step;
-
+        const arrow = (ax, ay, bx, by) => vm.layer.add(new K.Arrow({
+            points: [ax, ay, bx, by], stroke: '#91a4b9', fill: '#91a4b9',
+            strokeWidth: 2, pointerLength: 8, pointerWidth: 8, listening: false
+        }));
+        const node = (tree, x, y, step, index, title, subtitle) => {
+            const selectedIndex = step === 'filter' ? this.currentFilterIndex
+                : step === 'script' ? this.currentScriptIndex : 0;
+            const selected = tree.id === this.activeTreeId && this.currentStep === step && selectedIndex === index;
             const group = new K.Group({ x, y, listening: true });
-
             group.add(new K.Rect({
-                x: 0,
-                y: 0,
-                width: nodeWidth,
-                height: nodeHeight,
+                x: 0, y: 0, width: nodeWidth, height: nodeHeight,
                 fill: selected ? '#e6f3ff' : '#ffffff',
                 stroke: selected ? '#1769aa' : colors[step],
-                strokeWidth: selected ? 2.8 : 1.5,
-                cornerRadius: 9,
-                shadowColor: '#304960',
-                shadowBlur: 3,
-                shadowOpacity: 0.09
+                strokeWidth: selected ? 2.8 : 1.5, cornerRadius: 9,
+                shadowColor: '#304960', shadowBlur: 3, shadowOpacity: 0.09
             }));
-
             group.add(new K.Text({
-                x: 10,
-                y: 11,
-                width: nodeWidth - 20,
-                height: 20,
-                text: title,
-                fontSize: 13,
-                fontStyle: 'bold',
-                fill: '#203854',
-                listening: false
+                x: 10, y: 11, width: nodeWidth - 20, height: 20,
+                text: title, fontSize: 13, fontStyle: 'bold',
+                fill: '#203854', listening: false
             }));
-
             group.add(new K.Text({
-                x: 10,
-                y: 35,
-                width: nodeWidth - 20,
-                height: 24,
-                text: String(subtitle || ''),
-                fontSize: 10.5,
-                fill: '#697d91',
-                wrap: 'none',
-                ellipsis: true,
-                listening: false
+                x: 10, y: 35, width: nodeWidth - 20, height: 24,
+                text: String(subtitle || ''), fontSize: 10.5,
+                fill: '#697d91', wrap: 'none', ellipsis: true, listening: false
             }));
-
             group.on('mouseenter', () => {
                 vm.stage.draggable(false);
                 vm.stage.container().style.cursor = 'pointer';
             });
-
             group.on('mouseleave', () => {
                 vm.stage.draggable(true);
                 vm.stage.container().style.cursor = 'grab';
             });
-
             group.on('click tap', event => {
                 event.cancelBubble = true;
-                this.activateTree(tree.id, step);
+                this.activateTree(tree.id, step, index);
             });
-
             vm.layer.add(group);
         };
 
-        trees.forEach((tree, index) => {
-            const base = index * columnWidth + 34;
+        trees.forEach((tree, treeIndex) => {
+            const p = tree.data || {};
+            const base = treeIndex * columnWidth + 34;
             const centralX = base + 91;
             const leftX = base;
             const rightX = base + 183;
-
-            const con = tree.data?.consolidation || {};
-            const hasB = Boolean(con.source_b);
-
             const center = x => x + nodeWidth / 2;
-
-            addArrow(
-                center(hasB ? leftX : centralX),
-                rows.source + nodeHeight,
-                center(centralX),
-                rows.consolidation
-            );
-
-            if (hasB) {
-                addArrow(
-                    center(rightX),
-                    rows.source + nodeHeight,
-                    center(centralX),
-                    rows.consolidation
-                );
-            }
-
-            for (const [from, to] of [
-                ['consolidation', 'filter'],
-                ['filter', 'script'],
-                ['script', 'target']
-            ]) {
-                addArrow(
-                    center(centralX),
-                    rows[from] + nodeHeight,
-                    center(centralX),
-                    rows[to]
-                );
-            }
+            const con = p.consolidation || {};
+            const hasB = Boolean(con.source_b);
+            const filterSteps = this.getFilterSteps(p);
+            const scriptSteps = this.getScriptSteps(p);
+            const consY = baseY + interval;
 
             vm.layer.add(new K.Text({
-                x: base,
-                y: 28,
-                width: nodeWidth * 2 + 12,
+                x: base, y: 28, width: nodeWidth * 2 + 12,
                 text: `${tree.name}${tree.isDraft ? ' · Entwurf' : ''}`,
                 fill: tree.id === this.activeTreeId ? '#1769aa' : '#465d75',
-                fontStyle: 'bold',
-                fontSize: 16,
-                listening: false
+                fontStyle: 'bold', fontSize: 16, listening: false
             }));
-
-            addNode(
-                tree,
-                hasB ? leftX : centralX,
-                rows.source,
-                'source',
-                hasB ? 'Quelle A' : 'Quelle',
-                tree.data?.source || 'Keine Tabelle gewählt'
-            );
-
+            node(tree, hasB ? leftX : centralX, baseY, 'source', 0,
+                hasB ? 'Quelle A' : 'Quelle', p.source || 'Keine Tabelle gewählt');
+            arrow(center(hasB ? leftX : centralX), baseY + nodeHeight, center(centralX), consY);
             if (hasB) {
-                addNode(
-                    tree,
-                    rightX,
-                    rows.source,
-                    'consolidation',
-                    'Quelle B',
-                    con.source_b
-                );
+                node(tree, rightX, baseY, 'consolidation', 0, 'Quelle B', con.source_b);
+                arrow(center(rightX), baseY + nodeHeight, center(centralX), consY);
             }
+            node(tree, centralX, consY, 'consolidation', 0, 'Konsolidierung',
+                con.configured ? `${con.matching_mode} · ${con.tolerance_seconds}s` : 'Noch nicht konfiguriert');
 
-            addNode(
-                tree,
-                centralX,
-                rows.consolidation,
-                'consolidation',
-                'Konsolidierung',
-                con.configured
-                    ? `${con.matching_mode} · ${con.tolerance_seconds}s`
-                    : 'Noch nicht konfiguriert'
-            );
-
-            addNode(
-                tree,
-                centralX,
-                rows.filter,
-                'filter',
-                'Filter',
-                tree.data?.period
-            );
-
-            addNode(
-                tree,
-                centralX,
-                rows.script,
-                'script',
-                'Skript / Job',
-                tree.data?.scriptType === 'job'
-                    ? 'Job konfiguriert'
-                    : 'Skriptschritt'
-            );
-
-            addNode(
-                tree,
-                centralX,
-                rows.target,
-                'target',
-                'Ziel',
-                tree.data?.target || 'Kein Ziel gewählt'
-            );
+            let priorY = consY;
+            let position = 2;
+            filterSteps.forEach((item, i) => {
+                const y = baseY + interval * position++;
+                arrow(center(centralX), priorY + nodeHeight, center(centralX), y);
+                const detail = item.filter?.enabled
+                    ? `${item.period} · ${item.filter.column} ${item.filter.operator} ${item.filter.value}`
+                    : `Zeitraum: ${item.period || '7 Tage'}`;
+                node(tree, centralX, y, 'filter', i, `Filter ${i + 1}`, detail);
+                priorY = y;
+            });
+            scriptSteps.forEach((item, i) => {
+                const y = baseY + interval * position++;
+                arrow(center(centralX), priorY + nodeHeight, center(centralX), y);
+                node(tree, centralX, y, 'script', i, `Skript / Job ${i + 1}`,
+                    item.scriptType === 'job' ? `Job: ${item.script || 'Bitte wählen'}`
+                        : item.script ? 'Skript konfiguriert' : 'Bitte auswählen');
+                priorY = y;
+            });
+            const targetY = baseY + interval * position;
+            arrow(center(centralX), priorY + nodeHeight, center(centralX), targetY);
+            node(tree, centralX, targetY, 'target', 0, 'Ziel', p.target || 'Kein Ziel gewählt');
         });
-
         vm.stage.draggable(true);
         vm.layer.batchDraw();
     }
@@ -1210,6 +1783,7 @@ export default class PipelineEditor extends View {
         detailsForm.innerHTML =
             formHtml +
             '<button id="submitSettings" type="submit" class="pm-btn pm-btn-primary">Änderungen übernehmen</button>';
+        if (step === 'filter' || step === 'script') this.setupRepeatedControls(step);
 
         const p = this.pipeline || {};
 
@@ -1218,10 +1792,11 @@ export default class PipelineEditor extends View {
         }
 
         if (step === 'filter') {
-            const filter = p.filter || { column: '', operator: 'gt', value: '', enabled: false };
+            const selectedFilter = this.getActiveFilterStep() || {};
+            const filter = selectedFilter.filter || { column: '', operator: 'gt', value: '', enabled: false };
 
             const periodField = this.$('fieldPeriod');
-            if (periodField) periodField.value = p.period || '7 Tage';
+            if (periodField) periodField.value = selectedFilter.period || '7 Tage';
 
             const colField = this.$('fieldFilterColumn');
             if (colField) colField.value = filter.column || '';
@@ -1279,8 +1854,8 @@ export default class PipelineEditor extends View {
     setEditorExpanded(expanded) {
         if (!this.editorCard || !this.expandButton) return;
 
-        this.editorCard.classList.toggle('pm-editor-expanded', this.expanded);
-        document.body.classList.toggle('pm-editor-open', this.expanded);
+        this.editorCard.classList.toggle('pm-editor-expanded', expanded);
+        document.body.classList.toggle('pm-editor-open', expanded);
 
         this.expandButton.setAttribute(
             'aria-pressed',
@@ -1553,7 +2128,7 @@ export default class PipelineEditor extends View {
         createGroup('Vorhandene Skripte', predefined);
         createGroup('Eigene Skripte', own);
 
-        const p = this.pipeline || {};
+        const p = this.getActiveScriptStep() || {};
         select.value = p.scriptType === 'job' ? '' : (p.script || '');
     }
 
@@ -1656,7 +2231,7 @@ export default class PipelineEditor extends View {
     setupScriptPanel() {
         this.populateScriptList();
 
-        const p = this.pipeline || {};
+        const p = this.getActiveScriptStep() || {};
         if (p.script && p.scriptType !== 'job') {
             const descField = this.$('fieldDescription');
             if (descField) {
@@ -1742,8 +2317,19 @@ export default class PipelineEditor extends View {
      *
      * @param {string} step - Der auszuwählende Pipeline-Schritt.
      */
-    selectStep(step) {
+    selectStep(step, index = null) {
         if (!step) return;
+        if (step === 'filter') {
+            const count = this.getFilterSteps(this.pipeline || {}).length;
+            if (index !== null) this.currentFilterIndex = Math.min(count - 1, Math.max(0, Number(index) || 0));
+            else this.currentFilterIndex = Math.min(count - 1, this.currentFilterIndex || 0);
+        }
+        if (step === 'script') {
+            const count = this.getScriptSteps(this.pipeline || {}).length;
+            if (index !== null) this.currentScriptIndex = Math.min(count - 1, Math.max(0, Number(index) || 0));
+            else this.currentScriptIndex = Math.min(count - 1, this.currentScriptIndex || 0);
+            this.scriptMode = this.getActiveScriptStep()?.scriptType === 'job' ? 'job' : 'existing';
+        }
 
         this.currentStep = step;
 
@@ -1753,6 +2339,7 @@ export default class PipelineEditor extends View {
 
         // Details und Flow im neuen Schritt aktualisieren
         this.renderDetails?.();
+        this.renderPipelineActionForm();
         this.renderFlow?.();
     }
 

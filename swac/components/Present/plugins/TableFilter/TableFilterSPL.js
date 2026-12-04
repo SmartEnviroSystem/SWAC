@@ -13,6 +13,8 @@ export default class TableFilterSPL extends Plugin {
         
         // internal attributes
         this.registered = false;
+        this.caseSensitive = this.options.caseSensitive !== false;
+        this.defaultMatch = this.options.defaultMatch || 'exact';
     }
 
     init() {
@@ -65,37 +67,41 @@ export default class TableFilterSPL extends Plugin {
         if(expr === '') {
             return;
         }
+        const normalize = value => this.caseSensitive ? value : value.toLocaleLowerCase();
+        const normalizedExpr = normalize(expr);
         // Get all elems of this attribute
         let outElems = this.requestor.parent.querySelectorAll('[attrname="' + attrname + '"]');
         for(let curOutElem of outElems) {
             // Check elements content
-            let cont = curOutElem.innerHTML;
+            let cont = normalize(curOutElem.textContent);
             let tr = curOutElem.parentElement;
             while(tr.nodeName !== 'TR' && tr.parentElement) {
                 tr = tr.parentElement;
             }
-            if(expr.startsWith('^=')) {
-                let search = expr.replace('^=','');
+            if(normalizedExpr.startsWith('^=')) {
+                let search = normalizedExpr.replace('^=','');
                 if(!cont.startsWith(search)) {
                     tr.classList.add('swac_dontdisplay');
                 }
-            } else if(expr.startsWith('$=')) {
-                let search = expr.replace('$=','');
+            } else if(normalizedExpr.startsWith('$=')) {
+                let search = normalizedExpr.replace('$=','');
                 if(!cont.endsWith(search)) {
                     tr.classList.add('swac_dontdisplay');
                 }
-            } else if(expr.startsWith('*=')) {
-                let search = expr.replace('*=','');
+            } else if(normalizedExpr.startsWith('*=')) {
+                let search = normalizedExpr.replace('*=','');
                 if(!cont.includes(search)) {
                     tr.classList.add('swac_dontdisplay');
                 }
-            } else if(expr.startsWith('=')) {
-                let search = expr.replace('=','');
+            } else if(normalizedExpr.startsWith('=')) {
+                let search = normalizedExpr.replace('=','');
                 if(cont !== search) {
                     tr.classList.add('swac_dontdisplay');
                 }
             } else {
-                if(cont !== expr) {
+                const search = normalizedExpr;
+                const matches = this.defaultMatch === 'contains' ? cont.includes(search) : cont === search;
+                if(!matches) {
                     tr.classList.add('swac_dontdisplay');
                 }
             }
