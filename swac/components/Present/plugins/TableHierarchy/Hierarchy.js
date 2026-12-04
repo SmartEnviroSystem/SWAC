@@ -64,10 +64,16 @@ export function buildHierarchy(ids, relations, linear = false) {
 }
 
 /** Same expressions as TableFilter; multiple columns are combined with AND. */
-export function matchesFilter(value, expression) {
-    const text = String(value ?? '');
+export function matchesFilter(value, expression, {caseSensitive = true, defaultMatch = 'exact'} = {}) {
+    let text = String(value ?? '');
+    expression = String(expression ?? '');
+    if (!caseSensitive) {
+        text = text.toLocaleLowerCase();
+        expression = expression.toLocaleLowerCase();
+    }
     if (expression.startsWith('^=')) return text.startsWith(expression.slice(2));
     if (expression.startsWith('$=')) return text.endsWith(expression.slice(2));
     if (expression.startsWith('*=')) return text.includes(expression.slice(2));
-    return text === (expression.startsWith('=') ? expression.slice(1) : expression);
+    if (expression.startsWith('=')) return text === expression.slice(1);
+    return defaultMatch === 'contains' ? text.includes(expression) : text === expression;
 }
