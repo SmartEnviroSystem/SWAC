@@ -1412,6 +1412,24 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         removeBtn.classList.add('swac_datadescription_removebutton');
         valueElem.appendChild(removeBtn);
 
+        const visibilityButton = document.createElement('button');
+        visibilityButton.type = 'button';
+        visibilityButton.className = 'swac_datadescription_value_visibility';
+        visibilityButton.setAttribute('uk-icon', 'icon: eye');
+        visibilityButton.title = 'Zeilen dieser Farbe ausblenden';
+        visibilityButton.setAttribute('aria-label', visibilityButton.title);
+        valueElem.insertBefore(visibilityButton, removeBtn);
+        visibilityButton.addEventListener('click', () => {
+            const hidden = visibilityButton.dataset.hidden !== 'true';
+            visibilityButton.dataset.hidden = String(hidden);
+            visibilityButton.setAttribute('uk-icon', hidden ? 'icon: eye-slash' : 'icon: eye');
+            visibilityButton.title = hidden ? 'Zeilen dieser Farbe einblenden' : 'Zeilen dieser Farbe ausblenden';
+            visibilityButton.setAttribute('aria-label', visibilityButton.title);
+            this.requestor.dispatchEvent(new CustomEvent('swac_Datadescription_' + this.requestor.id + '_visibility', {
+                bubbles: true, detail: {attribute, value: valueData.value, color: colorBtn.value, hidden}
+            }));
+        });
+
 
         // Event Listeners
         removeBtn.addEventListener('click', () => {

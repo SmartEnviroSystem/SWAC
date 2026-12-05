@@ -31,6 +31,7 @@ export default class Heatmap extends Present {
         this.pendingRows = new Set();
         this.dirtyRows = new Set();
         this.categoryColumns = [];
+        this.hiddenColorValues = new Map();
         this.desc.opts[1] = {
             name: 'datadescription',
             desc: 'Datadescription ID without #. Required in numeric mode.',
@@ -85,6 +86,18 @@ export default class Heatmap extends Present {
                     thisRef.renderColors();
             };
             legend.addEventListener('change', thisRef.legendChangeHandler);
+            thisRef.legendVisibilityHandler = event => {
+                const {attribute, value, color, hidden} = event.detail || {};
+                if (!attribute || value === undefined)
+                    return;
+                const key = attribute + '\u0000' + value;
+                if (hidden)
+                    thisRef.hiddenColorValues.set(key, {attribute, color});
+                else
+                    thisRef.hiddenColorValues.delete(key);
+                thisRef.applyColorVisibility();
+            };
+            legend.addEventListener('swac_Datadescription_' + legend.id + '_visibility', thisRef.legendVisibilityHandler);
             window.swac.reactions.addReaction(function () {
                 thisRef.renderColors();
             }, thisRef.requestor.id, thisRef.options.datadescription);
@@ -98,6 +111,28 @@ export default class Heatmap extends Present {
             cell.hidden = false;
             cell.textContent = set[attribute] ?? '';
             cell.title = attribute;
+        }
+    }
+
+    applyColorVisibility() {
+        const normalize = color => {
+            const probe = document.createElement('span');
+            probe.style.color = color;
+            document.body.append(probe);
+            const result = getComputedStyle(probe).color;
+            probe.remove();
+            return result;
+        };
+        const hiddenColors = new Map();
+        for (const {attribute, color} of this.hiddenColorValues.values()) {
+            if (!hiddenColors.has(attribute))
+                hiddenColors.set(attribute, new Set());
+            hiddenColors.get(attribute).add(normalize(color));
+        }
+        for (const row of this.requestor.querySelectorAll('.swac_repeatedForSet')) {
+            const hide = [...row.querySelectorAll('.swac_repeatedForValue[swac_attrname]')].some(cell =>
+                hiddenColors.get(cell.getAttribute('swac_attrname'))?.has(getComputedStyle(cell).backgroundColor));
+            row.hidden = hide;
         }
     }
 
@@ -324,11 +359,13 @@ export default class Heatmap extends Present {
                 this.legendWorker = null;
                 this.updateLegend(legend, data);
                 this.formatColors(legend);
+                this.applyColorVisibility();
             };
             worker.postMessage(columns);
             return;
         }
         this.formatColors(legend);
+        this.applyColorVisibility();
     }
 
     formatColors(legend) {
