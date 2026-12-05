@@ -16,6 +16,33 @@ function toInputValue(date) {
 }
 
 /**
+ * Gets the start of the day, month or year the date is in.
+ */
+function startOfUnit(date, unit) {
+    let start = new Date(date);
+    start.setHours(0, 0, 0, 0);
+    if (unit === 'month' || unit === 'year')
+        start.setDate(1);
+    if (unit === 'year')
+        start.setMonth(0);
+    return start;
+}
+
+/**
+ * Adds days, months or years. From the first of a month no month is skipped.
+ */
+function addUnits(date, unit, count) {
+    let moved = new Date(date);
+    if (unit === 'day')
+        moved.setDate(moved.getDate() + count);
+    else if (unit === 'month')
+        moved.setMonth(moved.getMonth() + count);
+    else
+        moved.setFullYear(moved.getFullYear() + count);
+    return moved;
+}
+
+/**
  * Selects a dataset (e.g. a device) and an attribute of the collection that
  * dataset references (e.g. a measured value).
  *
@@ -139,12 +166,24 @@ export default class Dataselect extends View {
         };
         if (typeof options.filterAttribute === 'undefined')
             this.options.filterAttribute = 'oo_id';
+        this.desc.opts[9] = {
+            name: 'periodUnits',
+            desc: 'Units offered next to the period (day, month, year). Choosing one selects the whole day, month or year the start is in, the arrows move the period by one unit. Without a unit (free) the arrows move it by its own length. When the component is inside a form, every step submits the form, so the page loads the new period at once. An empty list hides the selection.'
+        };
+        if (typeof options.periodUnits === 'undefined')
+            this.options.periodUnits = ['day', 'month', 'year'];
+        this.desc.opts[10] = {
+            name: 'periodUnit',
+            desc: 'Unit preset when the URL holds no period, e.g. year for the current year. null (default) presets the last ' + DEFAULT_PERIOD_DAYS + ' days.'
+        };
+        if (typeof options.periodUnit === 'undefined')
+            this.options.periodUnit = null;
 
         this.desc.funcs[0] = {
             name: 'getSelection',
             desc: 'Gets the current selection.',
             returns: {
-                desc: 'Object with id, set, name, collection, filter (of the first selected dataset), sets (all selected datasets, each with id, set, name, collection, filter), attribute, timeAttr, from and to (from and to as local datetime strings like 2026-10-01T00:00, null without showPeriod) or null if no dataset is selected.',
+                desc: 'Object with id, set, name, collection, filter (of the first selected dataset), sets (all selected datasets, each with id, set, name, collection, filter), attribute, timeAttr, from and to (from and to as local datetime strings like 2026-10-01T00:00, null without showPeriod), unit (day, month or year when the period is exactly one of them, otherwise null) or null if no dataset is selected.',
                 type: 'Object'
             }
         };
@@ -167,6 +206,15 @@ export default class Dataselect extends View {
                 desc: 'List of attribute definitions ({name, type, ...}) as delivered by the data source, empty if nothing is loaded.',
                 type: 'Object[]'
             }
+        };
+        this.desc.funcs[3] = {
+            name: 'setPeriod',
+            desc: 'Selects the whole day, month or year a date is in (needs showPeriod). Like the arrows it fires the changed event and submits the surrounding form.',
+            params: [
+                {name: 'date', desc: 'Date inside the period', type: 'Date'},
+                {name: 'unit', desc: 'day, month or year', type: 'String'},
+                {name: 'apply', desc: 'If false the change is neither announced nor submitted (default true)', type: 'Boolean'}
+            ]
         };
 
         this.desc.events[0] = {
@@ -328,6 +376,111 @@ export default class Dataselect extends View {
         let form = this.requestor.closest('form');
         if (form)
             form.addEventListener('reset', () => setTimeout(() => this.checkPeriod(), 0));
+        this.initUnits();
+    }
+
+    /**
+     * Shows the unit selection with the arrows for moving the period.
+     */
+    initUnits() {
+        this.unitSelect = this.requestor.querySelector('.swac_dataselect_unit');
+        let area = this.requestor.querySelector('.swac_dataselect_unitarea');
+        if (!this.unitSelect || !area)
+            return;
+        if (this.options.periodUnits.length === 0) {
+            area.hidden = true;
+            this.unitSelect = null;
+            return;
+        }
+        for (let option of [...this.unitSelect.options]) {
+            if (option.value && !this.options.periodUnits.includes(option.value))
+                option.remove();
+        }
+        if (this.options.periodUnit)
+            this.setPeriod(new Date(), this.options.periodUnit, false);
+        this.unitSelect.addEventListener('change', () => {
+            if (this.unitSelect.value)
+                this.setPeriod(new Date(this.fromInput.value), this.unitSelect.value);
+        });
+        this.requestor.querySelector('.swac_dataselect_prev').addEventListener('click', () => this.movePeriod(-1));
+        this.requestor.querySelector('.swac_dataselect_next').addEventListener('click', () => this.movePeriod(1));
+        // A changed input may no longer be a whole unit
+        for (let curInput of [this.fromInput, this.toInput])
+            curInput.addEventListener('change', () => this.showUnit());
+    }
+
+    /**
+     * Selects the whole day, month or year the date is in.
+     *
+     * @param {Date} date Date inside the period
+     * @param {String} unit day, month or year
+     * @param {Boolean} apply If true (default) the change is announced and the form submitted
+     */
+    setPeriod(date, unit, apply = true) {
+        let start = startOfUnit(isNaN(date) ? new Date() : date, unit);
+        this.fromInput.value = toInputValue(start);
+        this.toInput.value = toInputValue(addUnits(start, unit, 1));
+        this.showUnit();
+        if (apply)
+            this.applyPeriod();
+    }
+
+    /**
+     * Moves the period by its unit, or by its length if it is not a whole unit.
+     *
+     * @param {Number} steps Negative moves back
+     */
+    movePeriod(steps) {
+        let from = new Date(this.fromInput.value);
+        let to = new Date(this.toInput.value);
+        if (isNaN(from) || isNaN(to))
+            return;
+        let unit = this.unitSelect.value;
+        if (unit) {
+            this.setPeriod(addUnits(from, unit, steps), unit);
+            return;
+        }
+        let length = to - from;
+        this.fromInput.value = toInputValue(new Date(from.getTime() + steps * length));
+        this.toInput.value = toInputValue(new Date(to.getTime() + steps * length));
+        this.applyPeriod();
+    }
+
+    /**
+     * Shows the unit the period exactly matches, free otherwise.
+     */
+    showUnit() {
+        if (!this.unitSelect)
+            return;
+        this.unitSelect.value = this.detectUnit() || '';
+    }
+
+    /**
+     * @returns {String} day, month or year if the period is exactly one of them, otherwise null
+     */
+    detectUnit() {
+        if (!this.options.showPeriod || !this.fromInput || !this.toInput)
+            return null;
+        let from = new Date(this.fromInput.value);
+        if (isNaN(from))
+            return null;
+        for (let curUnit of this.options.periodUnits) {
+            if (startOfUnit(from, curUnit).getTime() === from.getTime()
+                    && toInputValue(addUnits(from, curUnit, 1)) === this.toInput.value)
+                return curUnit;
+        }
+        return null;
+    }
+
+    /**
+     * Announces the new period and loads it at once by submitting the form.
+     */
+    applyPeriod() {
+        this.checkPeriod();
+        this.notifyChange('period');
+        let form = this.requestor.closest('form');
+        if (form && this.getSelection())
+            form.requestSubmit();
     }
 
     /**
@@ -395,6 +548,7 @@ export default class Dataselect extends View {
                     input.value = input.defaultValue;
             }
             this.checkPeriod();
+            this.showUnit();
         }
         let ids = (params.get(this.options.urlParam) || '').split(',').filter(id => this.sets.has(id));
         if (!this.options.multiple)
@@ -562,7 +716,8 @@ export default class Dataselect extends View {
             attribute: this.attrSelect.value || null,
             timeAttr: (this.timeSelect && this.timeSelect.value) || null,
             from: (this.options.showPeriod && this.fromInput && this.fromInput.value) || null,
-            to: (this.options.showPeriod && this.toInput && this.toInput.value) || null
+            to: (this.options.showPeriod && this.toInput && this.toInput.value) || null,
+            unit: this.detectUnit()
         };
     }
 
