@@ -473,11 +473,12 @@ export default class Worldmap2d extends View {
             this.options.warnOnMissingCoordinates = true;
 
         this.desc.opts[30] = {
-            name: 'markerCondition',
-            desc: 'Function that decides whether a dataset is rendered as a marker.'
-        };
-        if (typeof options.markerCondition === 'undefined')
-            this.options.markerCondition = null;
+    name: 'markerCondition',
+    type: 'Function',
+    desc: 'Function that decides whether a dataset is rendered as a marker.'
+};
+if (typeof options.markerCondition === 'undefined')
+    this.options.markerCondition = null;
 
         this.desc.opts[31] = {
             name: 'dataShowModalAllowDelete',
