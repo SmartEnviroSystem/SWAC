@@ -1418,7 +1418,7 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         visibilityButton.setAttribute('uk-icon', 'icon: eye');
         visibilityButton.title = 'Zeilen dieser Farbe ausblenden';
         visibilityButton.setAttribute('aria-label', visibilityButton.title);
-        valueElem.insertBefore(visibilityButton, removeBtn);
+        valueElem.insertBefore(visibilityButton, colorBtn);
         visibilityButton.addEventListener('click', () => {
             const hidden = visibilityButton.dataset.hidden !== 'true';
             visibilityButton.dataset.hidden = String(hidden);
@@ -1502,8 +1502,11 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
                 valueData.value = valueDataOld;
                 return;
             }
-            if (automaticLimits)
-                valueData.value = Number(valueData.value).toExponential();
+            if (valueData.value.trim() !== '' && Number.isFinite(Number(valueData.value)))
+                valueData.value = String(Number(valueData.value));
+            valueData.style.width = valueData.value.length > 0
+                    ? valueData.value.length + 'ch'
+                    : valueData.placeholder.length + 'ch';
             if (valueData.value === valueDataOld) {
                 return;
             }
