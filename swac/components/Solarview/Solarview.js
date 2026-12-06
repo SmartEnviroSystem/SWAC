@@ -6,7 +6,7 @@ import Solarview_de from './langs/de.js';
 const SVGNS = 'http://www.w3.org/2000/svg';
 const MANUAL = 'manual';
 const DEVICE = 'device';
-const COLORS = {selected: 'var(--c-selected)', longest: 'var(--c-longest)', shortest: 'var(--c-shortest)', equinox: 'var(--c-equinox)'};
+const COLORS = { selected: 'var(--c-selected)', longest: 'var(--c-longest)', shortest: 'var(--c-shortest)', equinox: 'var(--c-equinox)' };
 
 /**
  * Solarview: Sonnenstand berechnet und gemessen (Ticket #56, HELIOS Team 2).
@@ -29,23 +29,23 @@ export default class Solarview extends View {
         super(options);
         this.name = 'Solarview';
         this.desc.text = 'Sonnenstand eines Standorts wie im Solarview-Mockup: Kennzahlen, Polardiagramm mit Vergleichsbahnen, '
-                + 'Höhe über der Uhrzeit mit gemessener Höhe, Einstrahlung mit Clear-Sky und Plausibilität, Vergleichstage.';
+            + 'Höhe über der Uhrzeit mit gemessener Höhe, Einstrahlung mit Clear-Sky und Plausibilität, Vergleichstage.';
         this.desc.developers = 'HELIOS Team 2 (HSBI, Web Engineering)';
         this.desc.license = 'GNU Lesser General Public License';
 
         let lib = SWAC.config.swac_root + 'components/Solarview/libs/';
         let cal = SWAC.config.swac_root + 'components/Diagramcalendar/libs/';
         // Reihenfolge wichtig: SWAC lädt nacheinander
-        this.desc.depends[0] = {name: 'SunCalc', path: lib + 'vendor/suncalc.js', desc: 'SunCalc 2.1.4 (BSD-2-Lizenz).'};
-        this.desc.depends[1] = {name: 'solar-time.js', path: lib + 'solar-time.js', desc: 'Ortszeit/UTC, MEZ/MESZ, Himmelsrichtung, Clear-Sky.'};
-        this.desc.depends[2] = {name: 'sun-provider.js', path: lib + 'sun-provider.js', desc: 'Sonnenstand mit der Schnittstelle der geplanten SmartPhysics-API.'};
-        this.desc.depends[3] = {name: 'calendar-config.js', path: cal + 'calendar-config.js', desc: 'Einheiten und Farben bekannter Messwerte.'};
-        this.desc.depends[4] = {name: 'calendar-logic.js', path: cal + 'calendar-logic.js', desc: 'Zeitstempel ohne Zone, Tageszuordnung, Mittelwerte, Namen.'};
-        this.desc.depends[5] = {name: 'calendar-data.js', path: cal + 'calendar-data.js', desc: 'SmartData-Adapter.'};
-        this.desc.depends[6] = {name: 'solar-data.js', path: lib + 'solar-data.js', desc: 'Standort aus tbl_location, gemessener Sonnenstand.'};
-        this.desc.depends[7] = {name: 'solar-chart.js', path: lib + 'solar-chart.js', desc: 'Rechenteil der SVG-Diagramme.'};
-
-        this.desc.templates[0] = {name: 'solarview', style: 'solarview', desc: 'Aufbau wie das Solarview-Mockup.'};
+        this.desc.depends[0] = { name: 'SunCalc', path: lib + 'vendor/suncalc.js', desc: 'SunCalc 2.1.4 (BSD-2-Lizenz).' };
+        this.desc.depends[1] = { name: 'solar-time.js', path: lib + 'solar-time.js', desc: 'Ortszeit/UTC, MEZ/MESZ, Himmelsrichtung, Clear-Sky.' };
+        this.desc.depends[2] = { name: 'sun-provider.js', path: lib + 'sun-provider.js', desc: 'Sonnenstand mit der Schnittstelle der geplanten SmartPhysics-API.' };
+        this.desc.depends[3] = { name: 'calendar-config.js', path: cal + 'calendar-config.js', desc: 'Einheiten und Farben bekannter Messwerte.' };
+        this.desc.depends[4] = { name: 'calendar-logic.js', path: cal + 'calendar-logic.js', desc: 'Zeitstempel ohne Zone, Tageszuordnung, Mittelwerte, Namen.' };
+        this.desc.depends[5] = { name: 'calendar-data.js', path: cal + 'calendar-data.js', desc: 'SmartData-Adapter.' };
+        this.desc.depends[6] = { name: 'solar-data.js', path: lib + 'solar-data.js', desc: 'Standort aus tbl_location, gemessener Sonnenstand.' };
+        this.desc.depends[7] = { name: 'solar-chart.js', path: lib + 'solar-chart.js', desc: 'Rechenteil der SVG-Diagramme.' };
+        this.desc.depends[8] = { name: 'solar-compass.js', path: lib + 'solar-compass.js', desc: 'Smartphone compass using Device Orientation API.' };
+        this.desc.templates[0] = { name: 'solarview', style: 'solarview', desc: 'Aufbau wie das Solarview-Mockup.' };
 
         let defaults = [
             ['timeZone', 'Europe/Berlin', 'Zeitzone für Datum, Uhrzeit und Anzeige (MEZ/MESZ automatisch).', 'Europe/Berlin'],
@@ -55,9 +55,9 @@ export default class Solarview extends View {
             ['showCompare', true, 'Vergleichsbahnen (längster, kürzester, mittlerer Tag) anzeigen.', true],
             ['attributes', [], 'Vorausgewählte Messwerte. Leer = erste Einstrahlung (W/m²) und alle Zenit-Spalten.', ['bestrahlung_solms57sh_a']],
             ['sunAttributes', {}, 'Art einer Spalte: "zenith" (Höhe = 90° − Wert), "elevation" oder "none". '
-                        + 'Ohne Eintrag gelten Spalten mit "zenith"/"zenit" im Namen als Zenit.', {zenith_solms57sh_a: 'zenith'}],
+                + 'Ohne Eintrag gelten Spalten mit "zenith"/"zenit" im Namen als Zenit.', { zenith_solms57sh_a: 'zenith' }],
             ['locationIds', {}, 'tbl_location.id je Tabelle oder Geräte-ID, falls weder Verknüpfung noch gleicher Name passt.',
-                {rosenheim_th_suntracker: 206}],
+                { rosenheim_th_suntracker: 206 }],
             ['attributeMeta', {}, 'Einheit, Farbe, Name je Messwert (ergänzt calendar-config.js), auch "<tabelle>.<attribut>".', {}],
             ['sunSource', 'local', 'Quelle des Sonnenstands: "local" (SunCalc im Browser). Später "smartphysics" (REST).', 'local'],
             ['calendarPageUrl', 'calendar.html', 'Ziel des Links zum Diagramm-Kalender (null = kein Link).', 'calendar.html'],
@@ -66,14 +66,14 @@ export default class Solarview extends View {
             ['syncUrl', true, 'Datum, Uhrzeit, Messwerte und manuelle Koordinaten in die URL schreiben.', true]
         ];
         defaults.forEach(([name, value, desc, example], index) => {
-            this.desc.opts[index] = {name: name, desc: desc, example: example};
+            this.desc.opts[index] = { name: name, desc: desc, example: example };
             if (typeof options[name] === 'undefined')
                 this.options[name] = value;
         });
         if (typeof options.showWhenNoData === 'undefined')
             this.options.showWhenNoData = true;
 
-        this.desc.funcs[0] = {name: 'showDate', desc: 'Zeigt einen Tag an.', params: [{name: 'date', desc: 'JJJJ-MM-TT'}]};
+        this.desc.funcs[0] = { name: 'showDate', desc: 'Zeigt einen Tag an.', params: [{ name: 'date', desc: 'JJJJ-MM-TT' }] };
 
         this.state = {
             collection: null, device: null, adapter: null, available: [], metas: {}, attrs: [],
@@ -110,7 +110,7 @@ export default class Solarview extends View {
     num(v, digits) {
         if (typeof v !== 'number' || !Number.isFinite(v))
             return '–';
-        return v.toLocaleString(this.t('locale'), {minimumFractionDigits: digits, maximumFractionDigits: digits});
+        return v.toLocaleString(this.t('locale'), { minimumFractionDigits: digits, maximumFractionDigits: digits });
     }
 
     deg(v, digits = 1) {
@@ -199,13 +199,14 @@ export default class Solarview extends View {
         // Später: sunSource 'smartphysics' -> createRemoteProvider('/SmartPhysics/smartphysics/') mit denselben Methoden
         this.sun = window.HeliosSunProvider.createLocalProvider(window.SunCalc);
         this.collectElements();
+        this.initCompass();
         this.bindEvents();
 
         let from = this.requestor.fromName;
         let valid = typeof from === 'string' && from && from !== 'none' && !from.includes('{{') && !from.startsWith('[');
         if (valid) {
             this.state.collection = from;
-            this.requestor.fromWheres = {size: '1'};   // SWAC lädt über FROM nur einen Datensatz
+            this.requestor.fromWheres = { size: '1' };   // SWAC lädt über FROM nur einen Datensatz
         } else {
             this.requestor.fromName = 'none';
         }
@@ -214,7 +215,7 @@ export default class Solarview extends View {
         let lat = sync ? this.parseNumber(params.get('lat')) : null, lon = sync ? this.parseNumber(params.get('lon')) : null;
         if (lat !== null && lon !== null) {
             let zone = sync && params.get('zone') ? params.get('zone') : this.options.timeZone;
-            st.manual = {lat: lat, lon: lon, zone: zone};
+            st.manual = { lat: lat, lon: lon, zone: zone };
         }
         st.urlAttrs = sync && params.get('attrs') ? params.get('attrs').split(',') : null;
         let date = sync ? params.get('date') : null;
@@ -229,12 +230,15 @@ export default class Solarview extends View {
         }
         this.fillLocations();
         this.applyLocationChoice();
-        await this.loadDay({clock: st.urlTime});
+        await this.loadDay({ clock: st.urlTime });
     }
 
     collectElements() {
         let q = sel => this.requestor.querySelector(sel);
         this.el = {
+            compassToggle: q('.sv-compass-toggle'),
+            compassStatus: q('.sv-compass-status'),
+            compassHeading: q('.sv-compass-heading'),
             location: q('.sv-location'), manual: q('.sv-manual'), lat: q('.sv-lat'), lon: q('.sv-lon'), manualZone: q('.sv-manual-zone'),
             date: q('.sv-date'), prev: q('.sv-prev'), next: q('.sv-next'), today: q('.sv-today'),
             time: q('.sv-time'), timeOut: q('.sv-time-out'), now: q('.sv-now'), play: q('.sv-play'), zone: q('.sv-zone'),
@@ -252,17 +256,115 @@ export default class Solarview extends View {
         this.el.compareHead.replaceChildren(...head.map(k => this.html('th', null, this.t(k))));
     }
 
+
+    // Smartphone compass
+    initCompass() {
+        const e = this.el;
+        this.state.compassHeading = null;
+
+        if (!e.compassToggle || !e.compassStatus ||
+            !e.compassHeading) {
+            return;
+        }
+
+        const texts = this.lang() === 'en' ? {
+            enable: 'Enable compass',
+            disable: 'Disable compass',
+            active: 'Compass active',
+            inactive: 'Compass inactive',
+            waiting: 'Waiting for sensor data...',
+            unsupported: 'Compass not supported',
+            insecure: 'HTTPS required',
+            denied: 'Sensor permission denied',
+            nodata: 'No compass data available',
+            error: 'Compass error'
+        } : {
+            enable: 'Kompass aktivieren',
+            disable: 'Kompass deaktivieren',
+            active: 'Kompass aktiv',
+            inactive: 'Kompass deaktiviert',
+            waiting: 'Warte auf Sensordaten...',
+            unsupported: 'Kompass nicht unterstützt',
+            insecure: 'HTTPS erforderlich',
+            denied: 'Sensorzugriff verweigert',
+            nodata: 'Keine Kompassdaten verfügbar',
+            error: 'Kompassfehler'
+        };
+
+        e.compassToggle.textContent = texts.enable;
+        e.compassStatus.textContent = texts.inactive;
+
+        if (!window.HeliosSolarCompass) {
+            e.compassToggle.disabled = true;
+            e.compassStatus.textContent = texts.unsupported;
+            return;
+        }
+
+        this.compass = window.HeliosSolarCompass.createCompass(
+            heading => {
+                this.state.compassHeading = heading;
+
+                e.compassHeading.hidden = false;
+                e.compassHeading.textContent =
+                    this.deg(heading, 0) + ' ' +
+                    this.Time.compass(heading, this.lang());
+
+                this.renderCompass();
+            },
+            status => {
+                const active =
+                    status === 'active' || status === 'waiting';
+
+                e.compassToggle.setAttribute(
+                    'aria-pressed', String(active)
+                );
+
+                e.compassToggle.textContent =
+                    active ? texts.disable : texts.enable;
+
+                e.compassStatus.textContent =
+                    texts[status] || texts.error;
+
+                if (!active) {
+                    this.state.compassHeading = null;
+                    e.compassHeading.hidden = true;
+                    this.renderCompass();
+                }
+            }
+        );
+
+        e.compassToggle.addEventListener('click', async () => {
+            e.compassToggle.disabled = true;
+
+            try {
+                if (this.compass.isActive()) {
+                    this.compass.stop();
+                } else {
+                    await this.compass.start();
+                }
+            } finally {
+                e.compassToggle.disabled = false;
+            }
+        });
+
+        window.addEventListener('pagehide', () => {
+            this.compass.stop();
+        });
+    }
+
+
+
     bindEvents() {
         let e = this.el;
         e.location.addEventListener('change', () => {
             this.stopPlay();
             this.applyLocationChoice();
-            this.loadDay({keepClock: true});
+            this.loadDay({ keepClock: true });
         });
         for (let input of [e.lat, e.lon, e.manualZone])
             input.addEventListener('change', () => {
                 if (this.readManual())
-                    this.loadDay({keepClock: true});
+                    this.loadDay({ keepClock: true });
             });
         e.date.addEventListener('change', () => {
             if (e.date.value)
@@ -283,7 +385,7 @@ export default class Solarview extends View {
         });
         e.attrs.addEventListener('change', () => {
             this.state.attrs = [...e.attrs.querySelectorAll('input:checked')].map(i => i.value);
-            this.loadDay({keepClock: true, keepPaths: true});
+            this.loadDay({ keepClock: true, keepPaths: true });
         });
         this.bindTimeChart(e.elev, 'elev');
         this.bindTimeChart(e.ghi, 'ghi');
@@ -355,7 +457,7 @@ export default class Solarview extends View {
             });
             st.attrs = this.defaultAttributes();
             st.deviceLocation = await this.SolarData.createSolarData(st.adapter)
-                    .resolveLocation(st.device, st.collection, {locationIds: this.options.locationIds});
+                .resolveLocation(st.device, st.collection, { locationIds: this.options.locationIds });
         }
         this.renderAttributeOptions();
     }
@@ -420,8 +522,8 @@ export default class Solarview extends View {
     }
 
     locationSourceText(loc) {
-        let key = {join: 'locationjoin', name: 'locationname', option: 'locationoption'}[loc.source];
-        return key ? this.t(key, {id: loc.locationId}) : this.t('manualname');
+        let key = { join: 'locationjoin', name: 'locationname', option: 'locationoption' }[loc.source];
+        return key ? this.t(key, { id: loc.locationId }) : this.t('manualname');
     }
 
     applyLocationChoice() {
@@ -451,9 +553,9 @@ export default class Solarview extends View {
             return false;
         }
         let st = this.state;
-        st.manual = {lat: lat, lon: lon, zone: this.el.manualZone.value || this.options.timeZone};
+        st.manual = { lat: lat, lon: lon, zone: this.el.manualZone.value || this.options.timeZone };
         st.zone = st.manual.zone;
-        st.location = {id: MANUAL, name: this.t('manualname'), latitude: lat, longitude: lon, source: 'manual'};
+        st.location = { id: MANUAL, name: this.t('manualname'), latitude: lat, longitude: lon, source: 'manual' };
         return true;
     }
 
@@ -469,7 +571,7 @@ export default class Solarview extends View {
             return;
         }
         this.state.date = date;
-        this.loadDay({keepClock: true});
+        this.loadDay({ keepClock: true });
     }
 
     goToNow() {
@@ -477,7 +579,7 @@ export default class Solarview extends View {
         let now = Date.now(), today = this.Time.localDate(now, this.zone());
         if (today !== this.state.date) {
             this.state.date = today;
-            this.loadDay({clock: this.clock(now)});
+            this.loadDay({ clock: this.clock(now) });
             return;
         }
         this.setMinute(Math.floor(this.msToMinute(now) / 5) * 5);
@@ -496,9 +598,9 @@ export default class Solarview extends View {
         let r = this.Time.resolveLocalTime(st.date, +m[1] * 60 + +m[2], this.zone());
         let date = this.germanDate(st.date);
         if (r.kind === 'gap')
-            st.timeNote = this.t('timegap', {time: asked, date: date, zone: this.zone(), shown: this.clockZone(r.ms)});
+            st.timeNote = this.t('timegap', { time: asked, date: date, zone: this.zone(), shown: this.clockZone(r.ms) });
         else if (r.kind === 'overlap')
-            st.timeNote = this.t('timeoverlap', {time: asked, date: date, first: this.clockZone(r.ms), second: this.clockZone(r.otherMs)});
+            st.timeNote = this.t('timeoverlap', { time: asked, date: date, first: this.clockZone(r.ms), second: this.clockZone(r.otherMs) });
         else
             st.timeNote = null;
         return this.msToMinute(r.ms);
@@ -512,7 +614,7 @@ export default class Solarview extends View {
         let st = this.state, requestNo = ++st.requestNo;
         let clock = opts.clock || (opts.keepClock && st.day ? this.clock(this.minuteToMs(st.minute)) : null);
         let b = this.Time.dayBounds(st.date, this.zone());
-        st.day = {start: b.start, end: b.end, minutes: Math.round((b.end - b.start) / 60000)};
+        st.day = { start: b.start, end: b.end, minutes: Math.round((b.end - b.start) / 60000) };
         st.timeNote = null;
         let minute = clock ? this.minuteForClock(clock) : null;
         if (minute === null) {
@@ -524,16 +626,16 @@ export default class Solarview extends View {
         let attrs = st.attrs.slice();
         let jobs = [
             st.location && !(opts.keepPaths && st.compare) ? this.sun.compare(st.location, st.date, this.zone(), this.options.stepMinutes)
-                    : Promise.resolve(st.location ? st.compare : null),
+                : Promise.resolve(st.location ? st.compare : null),
             st.collection && attrs.length ? st.adapter.fetchRange(st.collection, attrs, st.date, this.Time.addDays(st.date, 1))
-                    : Promise.resolve({records: []})
+                : Promise.resolve({ records: [] })
         ];
         try {
             let [compare, measured] = await Promise.all(jobs);
             if (requestNo !== st.requestNo)
                 return;
             st.compare = compare;
-            st.paths = compare ? compare.paths.map(p => Object.assign({}, p, {pts: this.Chart.withMs(p.points)})) : [];
+            st.paths = compare ? compare.paths.map(p => Object.assign({}, p, { pts: this.Chart.withMs(p.points) })) : [];
             let split = this.Logic.splitByDay(measured.records, attrs, st.adapter ? st.adapter.getTimeAttr() : 'ts', this.zone(), this.dataZone());
             st.series = {};
             st.reduced = {};
@@ -557,8 +659,8 @@ export default class Solarview extends View {
     // Berechnete Kurven des gewählten Tags als {minute, value} (für Interpolation, Tooltip, Abweichung)
     prepareCurves() {
         let st = this.state, sel = st.paths.find(p => p.key === 'selected');
-        let at = key => sel ? sel.pts.map(p => ({minute: (p.ms - st.day.start) / 60000, value: p[key]})) : [];
-        st.curves = {apparent: at('apparentElevationDeg'), geometric: at('elevationDeg'), azimuth: at('azimuthDeg')};
+        let at = key => sel ? sel.pts.map(p => ({ minute: (p.ms - st.day.start) / 60000, value: p[key] })) : [];
+        st.curves = { apparent: at('apparentElevationDeg'), geometric: at('elevationDeg'), azimuth: at('azimuthDeg') };
     }
 
     // ------------------------------------------------------------------ Darstellung
@@ -586,8 +688,10 @@ export default class Solarview extends View {
             msgs.push(this.t('nolocation'));
         let sel = st.paths.find(p => p.key === 'selected');
         if (sel && sel.sunTimes.localDayLengthHours !== 24) {
-            msgs.push(this.t('dstday', {from: this.Time.zoneName(st.day.start, this.zone(), this.t('locale')),
-                to: this.Time.zoneName(st.day.end - 1, this.zone(), this.t('locale')), hours: sel.sunTimes.localDayLengthHours}));
+            msgs.push(this.t('dstday', {
+                from: this.Time.zoneName(st.day.start, this.zone(), this.t('locale')),
+                to: this.Time.zoneName(st.day.end - 1, this.zone(), this.t('locale')), hours: sel.sunTimes.localDayLengthHours
+            }));
         }
         if (st.timeNote)
             msgs.push(st.timeNote);
@@ -605,24 +709,26 @@ export default class Solarview extends View {
         let svg = this.el.polar, P = this.Chart.POLAR, C = this.Chart, st = this.state;
         this.clear(svg);
         let g = this.svg('g', {}, svg);
-        this.svg('circle', {cx: P.cx, cy: P.cy, r: P.r, fill: 'var(--empty)', 'class': 'horizon'}, g);
+        this.svg('circle', { cx: P.cx, cy: P.cy, r: P.r, fill: 'var(--empty)', 'class': 'horizon' }, g);
         for (let e of [15, 30, 45, 60, 75])
-            this.svg('circle', {cx: P.cx, cy: P.cy, r: P.r * (90 - e) / 90, 'class': 'grid'}, g);
+            this.svg('circle', { cx: P.cx, cy: P.cy, r: P.r * (90 - e) / 90, 'class': 'grid' }, g);
         for (let az = 0; az < 360; az += 30) {
             let o = C.polarXY(az, 0);
-            this.svg('line', {x1: P.cx, y1: P.cy, x2: o.x, y2: o.y, 'class': 'grid'}, g);
+            this.svg('line', { x1: P.cx, y1: P.cy, x2: o.x, y2: o.y, 'class': 'grid' }, g);
         }
         let dirs = this.lang() === 'en' ? [['N', 0], ['E', 90], ['S', 180], ['W', 270]] : [['N', 0], ['O', 90], ['S', 180], ['W', 270]];
         for (let [label, az] of dirs) {
             let r = P.r + 16, a = az * Math.PI / 180;
-            this.svg('text', {x: P.cx + r * Math.sin(a), y: P.cy - r * Math.cos(a) + 4, 'text-anchor': 'middle',
-                'class': 'axis-text axis-text--strong'}, g, label);
+            this.svg('text', {
+                x: P.cx + r * Math.sin(a), y: P.cy - r * Math.cos(a) + 4, 'text-anchor': 'middle',
+                'class': 'axis-text axis-text--strong'
+            }, g, label);
         }
         for (let e of [30, 60]) {
             let p = C.polarXY(45, e);
-            this.svg('text', {x: p.x + 3, y: p.y - 3, 'class': 'axis-text'}, g, e + '°');
+            this.svg('text', { x: p.x + 3, y: p.y - 3, 'class': 'axis-text' }, g, e + '°');
         }
-        this.svg('text', {x: P.cx + P.r * 0.71 + 6, y: P.cy - P.r * 0.71 - 4, 'class': 'axis-text'}, g, '0°');
+        this.svg('text', { x: P.cx + P.r * 0.71 + 6, y: P.cy - P.r * 0.71 - 4, 'class': 'axis-text' }, g, '0°');
 
         let show = this.el.compare.checked;
         for (let path of st.paths.slice().reverse()) {
@@ -633,7 +739,7 @@ export default class Solarview extends View {
                     let xy = C.polarXY(p.azimuthDeg, p.apparentElevationDeg);
                     return (i ? 'L' : 'M') + xy.x.toFixed(1) + ' ' + xy.y.toFixed(1);
                 }).join('');
-                this.svg('path', {d: d, stroke: COLORS[path.key], 'class': 'path' + (path.key === 'selected' ? '' : ' path--ref')}, g);
+                this.svg('path', { d: d, stroke: COLORS[path.key], 'class': 'path' + (path.key === 'selected' ? '' : ' path--ref') }, g);
             }
         }
         // Stundenmarken auf der gewählten Bahn (Ortszeit)
@@ -643,23 +749,27 @@ export default class Solarview extends View {
             if (parts.minute !== 0 || p.apparentElevationDeg < 0)
                 continue;
             let xy = C.polarXY(p.azimuthDeg, p.apparentElevationDeg);
-            this.svg('circle', {cx: xy.x, cy: xy.y, r: 3, stroke: COLORS.selected, 'class': 'hour-dot'}, g);
+            this.svg('circle', { cx: xy.x, cy: xy.y, r: 3, stroke: COLORS.selected, 'class': 'hour-dot' }, g);
             if (parts.hour % 2 === 0) {
                 let dx = xy.x - P.cx, dy = xy.y - P.cy, len = Math.hypot(dx, dy) || 1;
-                this.svg('text', {x: xy.x + dx / len * 12, y: xy.y + dy / len * 12 + 4, 'text-anchor': 'middle', 'class': 'axis-text'}, g, String(parts.hour));
+                this.svg('text', { x: xy.x + dx / len * 12, y: xy.y + dy / len * 12 + 4, 'text-anchor': 'middle', 'class': 'axis-text' }, g, String(parts.hour));
             }
         }
         st.polarDyn = this.svg('g', {}, svg);
+        st.compassLayer = this.svg('g', {
+            'pointer-events': 'none'
+        }, svg);
+        this.renderCompass();
 
         let legend = document.createDocumentFragment();
         for (let p of st.paths) {
             if (p.key !== 'selected' && !show)
                 continue;
             legend.appendChild(this.legendItem('sw' + (p.key === 'selected' ? '' : ' sw--dash'), COLORS[p.key],
-                    this.t(p.key) + ' (' + this.germanDate(p.date).slice(0, 6) + ')'));
+                this.t(p.key) + ' (' + this.germanDate(p.date).slice(0, 6) + ')'));
         }
         if (st.paths.length)
-            legend.appendChild(this.html('span', 'sv-legend-note', this.t('hourlabels', {zones: this.dayZoneNames()})));
+            legend.appendChild(this.html('span', 'sv-legend-note', this.t('hourlabels', { zones: this.dayZoneNames() })));
         this.el.polarLegend.replaceChildren(legend);
     }
 
@@ -678,6 +788,54 @@ export default class Solarview extends View {
         return a === b ? a : a + ' → ' + b;
     }
 
+
+    // Draw the current smartphone viewing direction
+    renderCompass() {
+        const st = this.state;
+        const g = st.compassLayer;
+
+        if (!g) {
+            return;
+        }
+
+        this.clear(g);
+
+        const heading = st.compassHeading;
+
+        if (!Number.isFinite(heading)) {
+            return;
+        }
+
+        const P = this.Chart.POLAR;
+        const angle = heading * Math.PI / 180;
+
+        const x = P.cx + P.r * Math.sin(angle);
+        const y = P.cy - P.r * Math.cos(angle);
+
+        // Direction line
+        this.svg('line', {
+            x1: P.cx,
+            y1: P.cy,
+            x2: x,
+            y2: y,
+            stroke: '#16a34a',
+            'stroke-width': 3,
+            'stroke-linecap': 'round',
+            'stroke-dasharray': '7 4'
+        }, g);
+
+        // Arrowhead
+        this.svg('polygon', {
+            points: '0,0 -7,16 7,16',
+            fill: '#16a34a',
+            transform:
+                'translate(' + x + ' ' + y + ') ' +
+                'rotate(' + heading + ')'
+        }, g);
+    }
+
+
+
     renderPolarSun(pos) {
         let g = this.state.polarDyn, C = this.Chart, P = C.POLAR;
         if (!g)
@@ -687,13 +845,13 @@ export default class Solarview extends View {
             return;
         if (pos.apparentElevationDeg >= 0) {
             let xy = C.polarXY(pos.azimuthDeg, pos.apparentElevationDeg);
-            this.svg('line', {x1: P.cx, y1: P.cy, x2: xy.x, y2: xy.y, stroke: '#E69F00', 'stroke-width': 1, 'stroke-dasharray': '2 3'}, g);
-            this.svg('circle', {cx: xy.x, cy: xy.y, r: 10, 'class': 'sun'}, g);
+            this.svg('line', { x1: P.cx, y1: P.cy, x2: xy.x, y2: xy.y, stroke: '#E69F00', 'stroke-width': 1, 'stroke-dasharray': '2 3' }, g);
+            this.svg('circle', { cx: xy.x, cy: xy.y, r: 10, 'class': 'sun' }, g);
         } else {
             let rim = C.polarXY(pos.azimuthDeg, 0);
-            this.svg('circle', {cx: rim.x, cy: rim.y, r: 7, 'class': 'sun sun--below'}, g);
-            this.svg('text', {x: P.cx, y: P.cy + 4, 'text-anchor': 'middle', 'class': 'axis-text'}, g,
-                    this.t('belowhorizon', {value: this.deg(pos.apparentElevationDeg)}));
+            this.svg('circle', { cx: rim.x, cy: rim.y, r: 7, 'class': 'sun sun--below' }, g);
+            this.svg('text', { x: P.cx, y: P.cy + 4, 'text-anchor': 'middle', 'class': 'axis-text' }, g,
+                this.t('belowhorizon', { value: this.deg(pos.apparentElevationDeg) }));
         }
     }
 
@@ -718,7 +876,7 @@ export default class Solarview extends View {
     // ----- Zeitdiagramme -----
 
     timeFrame(svg, h, axis, unit) {
-        let st = this.state, w = 640, m = {l: 42, r: 10, t: 8, b: 24};
+        let st = this.state, w = 640, m = { l: 42, r: 10, t: 8, b: 24 };
         let f = {
             svg: svg, w: w, h: h, m: m,
             x: minute => m.l + minute / st.day.minutes * (w - m.l - m.r),
@@ -729,18 +887,18 @@ export default class Solarview extends View {
         let g = this.svg('g', {}, svg);
         let sel = st.paths.find(p => p.key === 'selected');
         for (let run of sel ? this.Chart.nightRuns(sel.pts, st.day.start, st.day.minutes) : [])
-            this.svg('rect', {x: f.x(run[0]), y: m.t, width: Math.max(0, f.x(run[1]) - f.x(run[0])), height: h - m.t - m.b, 'class': 'night'}, g);
+            this.svg('rect', { x: f.x(run[0]), y: m.t, width: Math.max(0, f.x(run[1]) - f.x(run[0])), height: h - m.t - m.b, 'class': 'night' }, g);
         for (let v of axis.ticks) {
-            this.svg('line', {x1: m.l, x2: w - m.r, y1: f.y(v), y2: f.y(v), 'class': 'grid'}, g);
-            this.svg('text', {x: m.l - 6, y: f.y(v) + 4, 'text-anchor': 'end', 'class': 'axis-text'}, g, this.num(v, Number.isInteger(v) ? 0 : 1) + unit);
+            this.svg('line', { x1: m.l, x2: w - m.r, y1: f.y(v), y2: f.y(v), 'class': 'grid' }, g);
+            this.svg('text', { x: m.l - 6, y: f.y(v) + 4, 'text-anchor': 'end', 'class': 'axis-text' }, g, this.num(v, Number.isInteger(v) ? 0 : 1) + unit);
         }
         // Stunden-Ticks in Ortszeit (an Umstellungstagen springt die Beschriftung)
         for (let mm = 0; mm <= st.day.minutes; mm += 60) {
             let hour = mm === st.day.minutes ? 24 : this.Time.localParts(this.minuteToMs(mm), this.zone()).hour;
             if (hour % 3 !== 0 && mm !== st.day.minutes)
                 continue;
-            this.svg('line', {x1: f.x(mm), x2: f.x(mm), y1: h - m.b, y2: h - m.b + 4, stroke: 'var(--muted)'}, g);
-            this.svg('text', {x: f.x(mm), y: h - 6, 'text-anchor': 'middle', 'class': 'axis-text'}, g, String(hour).padStart(2, '0'));
+            this.svg('line', { x1: f.x(mm), x2: f.x(mm), y1: h - m.b, y2: h - m.b + 4, stroke: 'var(--muted)' }, g);
+            this.svg('text', { x: f.x(mm), y: h - 6, 'text-anchor': 'middle', 'class': 'axis-text' }, g, String(hour).padStart(2, '0'));
         }
         f.g = g;
         return f;
@@ -754,10 +912,10 @@ export default class Solarview extends View {
         for (let iso of t.rises.concat(t.sets)) {
             let ms = this.isoMs(iso), isRise = t.rises.includes(iso);
             let x = f.x(this.msToMinute(ms));
-            this.svg('line', {x1: x, x2: x, y1: f.m.t, y2: f.h - f.m.b, 'class': 'event-line'}, f.g);
+            this.svg('line', { x1: x, x2: x, y1: f.m.t, y2: f.h - f.m.b, 'class': 'event-line' }, f.g);
             if (labels)
-                this.svg('text', {x: x + (isRise ? 4 : -4), y: f.m.t + 12, 'text-anchor': isRise ? 'start' : 'end', 'class': 'axis-text'},
-                        f.g, (isRise ? '↑ ' : '↓ ') + this.clock(Math.round(ms / 60000) * 60000));
+                this.svg('text', { x: x + (isRise ? 4 : -4), y: f.m.t + 12, 'text-anchor': isRise ? 'start' : 'end', 'class': 'axis-text' },
+                    f.g, (isRise ? '↑ ' : '↓ ') + this.clock(Math.round(ms / 60000) * 60000));
         }
     }
 
@@ -777,34 +935,34 @@ export default class Solarview extends View {
     measuredElevation(attr) {
         let kind = this.state.metas[attr].sunKind;
         return (this.state.series[attr] || [])
-                .map(p => ({minute: p.minutes, elevation: this.SolarData.measuredElevation(p.value, kind)}))
-                .filter(p => p.elevation !== null);
+            .map(p => ({ minute: p.minutes, elevation: this.SolarData.measuredElevation(p.value, kind) }))
+            .filter(p => p.elevation !== null);
     }
 
     renderElevation() {
         let st = this.state, C = this.Chart, sel = st.paths.find(p => p.key === 'selected');
         let values = sel ? sel.pts.map(p => p.apparentElevationDeg) : [0];
-        let measured = this.sunAttrs().map(a => ({attr: a, points: this.measuredElevation(a)}));
+        let measured = this.sunAttrs().map(a => ({ attr: a, points: this.measuredElevation(a) }));
         for (let m of measured)
             values.push(...m.points.map(p => p.elevation));
         let f = this.timeFrame(this.el.elev, 220, C.elevationAxis(values), '°');
-        this.svg('line', {x1: f.m.l, x2: f.w - f.m.r, y1: f.y(0), y2: f.y(0), 'class': 'horizon'}, f.g);
+        this.svg('line', { x1: f.m.l, x2: f.w - f.m.r, y1: f.y(0), y2: f.y(0), 'class': 'horizon' }, f.g);
         this.eventLines(f, true);
         if (sel) {
             let d = sel.pts.map((p, i) => (i ? 'L' : 'M') + f.x(this.msToMinute(p.ms)).toFixed(1) + ' ' + f.y(p.apparentElevationDeg).toFixed(1)).join('');
-            this.svg('path', {d: d, stroke: COLORS.selected, 'class': 'path'}, f.g);
+            this.svg('path', { d: d, stroke: COLORS.selected, 'class': 'path' }, f.g);
         }
         // Gemessene Höhe (90° − Zenit) als dunkle Punkte
         for (let m of measured)
             for (let p of m.points)
-                this.svg('circle', {cx: f.x(p.minute).toFixed(1), cy: f.y(p.elevation).toFixed(1), r: 2.3, 'class': 'measured-dot'}, f.g);
+                this.svg('circle', { cx: f.x(p.minute).toFixed(1), cy: f.y(p.elevation).toFixed(1), r: 2.3, 'class': 'measured-dot' }, f.g);
         f.dyn = this.svg('g', {}, this.el.elev);
         st.frames.elev = f;
 
         let legend = document.createDocumentFragment();
         legend.appendChild(this.legendItem('sw', COLORS.selected, this.t('computedelevation')));
         for (let m of measured)
-            legend.appendChild(this.legendItem('sw sw--dot', null, this.t('measuredelevation', {label: st.metas[m.attr].label})));
+            legend.appendChild(this.legendItem('sw sw--dot', null, this.t('measuredelevation', { label: st.metas[m.attr].label })));
         this.el.elevLegend.replaceChildren(legend);
     }
 
@@ -814,8 +972,8 @@ export default class Solarview extends View {
         return (st.reduced[attr] || []).map(r => {
             let elevation = C.interpolate(st.curves.geometric, r.minutes);
             let cs = elevation === null ? 0 : this.Time.clearSkyHaurwitz(elevation);
-            let check = elevation === null ? {k: null, bad: false} : C.radiationCheck(r.value, elevation, cs, ghi);
-            return {minute: r.minutes, value: r.value, cs: cs, k: check.k, bad: check.bad};
+            let check = elevation === null ? { k: null, bad: false } : C.radiationCheck(r.value, elevation, cs, ghi);
+            return { minute: r.minutes, value: r.value, cs: cs, k: check.k, bad: check.bad };
         });
     }
 
@@ -829,43 +987,43 @@ export default class Solarview extends View {
         let main = attrs[0], rows = {};
         for (let a of attrs)
             rows[a] = this.radiationRows(a);
-        let csCurve = st.curves.geometric.map(p => ({minute: p.minute, value: this.Time.clearSkyHaurwitz(p.value)}));
+        let csCurve = st.curves.geometric.map(p => ({ minute: p.minute, value: this.Time.clearSkyHaurwitz(p.value) }));
         let top = Math.max(0, ...attrs.flatMap(a => rows[a].map(r => r.value)), ...csCurve.map(p => p.value));
         let max = Math.max(200, Math.ceil(top / 200) * 200), ticks = [];
         for (let v = 0; v <= max; v += 200)
             ticks.push(v);
-        let f = this.timeFrame(this.el.ghi, 240, {min: 0, max: max, ticks: ticks}, '');
+        let f = this.timeFrame(this.el.ghi, 240, { min: 0, max: max, ticks: ticks }, '');
         this.eventLines(f, false);
         let step = this.options.interval > 0 ? this.options.interval : (this.Logic.typicalSpacing(st.series[main]) || 10);
-        let maxGap = Math.max(step, this.Logic.typicalSpacing(rows[main].map(r => ({minutes: r.minute}))) || step) * 2.5;
+        let maxGap = Math.max(step, this.Logic.typicalSpacing(rows[main].map(r => ({ minutes: r.minute }))) || step) * 2.5;
         // Bewölkungsindex als Band am unteren Rand: nur bei ghi (waagerechte Fläche)
         let ghi = C.isGhi(main);
         if (ghi) {
             let bandY = f.h - f.m.b - 8;
             for (let r of rows[main])
                 if (r.k !== null)
-                    this.svg('rect', {x: f.x(r.minute - step / 2), y: bandY, width: f.x(step) - f.x(0) + 0.5, height: 8, fill: C.kColor(r.k)}, f.g);
+                    this.svg('rect', { x: f.x(r.minute - step / 2), y: bandY, width: f.x(step) - f.x(0) + 0.5, height: 8, fill: C.kColor(r.k) }, f.g);
         }
         attrs.forEach((a, i) => {
             let color = i === 0 ? 'var(--c-ghi)' : st.metas[a].color;
-            for (let seg of C.splitAtGaps(rows[a].map(r => ({minutes: r.minute, value: r.value})), maxGap)) {
+            for (let seg of C.splitAtGaps(rows[a].map(r => ({ minutes: r.minute, value: r.value })), maxGap)) {
                 let line = seg.map((r, j) => (j ? 'L' : 'M') + f.x(r.minutes).toFixed(1) + ' ' + f.y(r.value).toFixed(1)).join('');
                 if (i === 0 && seg.length > 1) {
                     let x0 = f.x(seg[0].minutes).toFixed(1), x1 = f.x(seg[seg.length - 1].minutes).toFixed(1);
-                    this.svg('path', {d: line + 'L' + x1 + ' ' + f.y(0) + 'L' + x0 + ' ' + f.y(0) + 'Z', 'class': 'ghi-area', fill: color}, f.g);
+                    this.svg('path', { d: line + 'L' + x1 + ' ' + f.y(0) + 'L' + x0 + ' ' + f.y(0) + 'Z', 'class': 'ghi-area', fill: color }, f.g);
                 }
-                this.svg('path', {d: line, 'class': 'ghi-line', stroke: color}, f.g);
+                this.svg('path', { d: line, 'class': 'ghi-line', stroke: color }, f.g);
             }
         });
         let cs = csCurve.map((p, i) => (i ? 'L' : 'M') + f.x(p.minute).toFixed(1) + ' ' + f.y(p.value).toFixed(1)).join('');
-        this.svg('path', {d: cs, 'class': 'cs-line'}, f.g);
+        this.svg('path', { d: cs, 'class': 'cs-line' }, f.g);
         for (let a of attrs)
             for (let r of rows[a])
                 if (r.bad) {
                     st.badCount++;
-                    this.svg('circle', {cx: f.x(r.minute).toFixed(1), cy: f.y(r.value).toFixed(1), r: 3.2, 'class': 'bad-dot'}, f.g);
+                    this.svg('circle', { cx: f.x(r.minute).toFixed(1), cy: f.y(r.value).toFixed(1), r: 3.2, 'class': 'bad-dot' }, f.g);
                 }
-        this.svg('text', {x: f.m.l + 4, y: f.m.t + 12, 'class': 'axis-text'}, f.g, 'W/m²');
+        this.svg('text', { x: f.m.l + 4, y: f.m.t + 12, 'class': 'axis-text' }, f.g, 'W/m²');
         f.dyn = this.svg('g', {}, this.el.ghi);
         f.rows = rows[main];
         st.frames.ghi = f;
@@ -873,7 +1031,7 @@ export default class Solarview extends View {
         this.el.radiationName.textContent = st.metas[main].label;
         let legend = document.createDocumentFragment();
         attrs.forEach((a, i) => legend.appendChild(this.legendItem('sw', i === 0 ? 'var(--c-ghi)' : st.metas[a].color,
-                this.t('measuredmean', {label: st.metas[a].label, n: this.options.interval > 0 ? this.options.interval : Math.round(step)}))));
+            this.t('measuredmean', { label: st.metas[a].label, n: this.options.interval > 0 ? this.options.interval : Math.round(step) }))));
         legend.appendChild(this.legendItem('sw sw--cs', null, this.t('clearsky')));
         if (ghi)
             legend.appendChild(this.legendItem('sw sw--k', null, this.t('kindex')));
@@ -899,16 +1057,18 @@ export default class Solarview extends View {
         for (let [unit, list] of groups) {
             if (unit)
                 this.el.other.appendChild(this.html('div', 'sv-other-title', unit));
-            let svg = this.svg('svg', {viewBox: '0 0 640 170', role: 'img'}, this.el.other);
+            let svg = this.svg('svg', { viewBox: '0 0 640 170', role: 'img' }, this.el.other);
             let values = list.flatMap(a => (st.reduced[a] || []).map(r => r.value));
             let f = this.timeFrame(svg, 170, C.valueAxis(values), '');
             this.eventLines(f, false);
             for (let a of list) {
-                let pts = (st.reduced[a] || []).map(r => ({minutes: r.minutes, value: r.value}));
+                let pts = (st.reduced[a] || []).map(r => ({ minutes: r.minutes, value: r.value }));
                 let gap = Math.max(this.options.interval || 0, this.Logic.typicalSpacing(pts) || 10) * 2.5;
                 for (let seg of C.splitAtGaps(pts, gap))
-                    this.svg('path', {d: seg.map((r, j) => (j ? 'L' : 'M') + f.x(r.minutes).toFixed(1) + ' ' + f.y(r.value).toFixed(1)).join(''),
-                        'class': 'value-line', stroke: st.metas[a].color}, f.g);
+                    this.svg('path', {
+                        d: seg.map((r, j) => (j ? 'L' : 'M') + f.x(r.minutes).toFixed(1) + ' ' + f.y(r.value).toFixed(1)).join(''),
+                        'class': 'value-line', stroke: st.metas[a].color
+                    }, f.g);
             }
             f.dyn = this.svg('g', {}, svg);
             st.frames.other.push(f);
@@ -936,8 +1096,8 @@ export default class Solarview extends View {
             if (p.approximation)
                 first.append(' ', this.html('span', 'sv-approx', this.t('approximation')));
             let cells = [this.germanDate(p.date), this.clockZone(this.isoMs(t.sunrise), true), this.clockZone(this.isoMs(t.solarNoon), true),
-                this.clockZone(this.isoMs(t.sunset), true), this.deg(t.noonElevationDeg, 2),
-                t.dayLength + (t.dayType !== 'NORMAL' ? ' (' + dayType(t.dayType) + ')' : '')];
+            this.clockZone(this.isoMs(t.sunset), true), this.deg(t.noonElevationDeg, 2),
+            t.dayLength + (t.dayType !== 'NORMAL' ? ' (' + dayType(t.dayType) + ')' : '')];
             tr.append(first, ...cells.map(c => this.html('td', null, c)));
             body.appendChild(tr);
         }
@@ -999,9 +1159,9 @@ export default class Solarview extends View {
     renderNowLine(f, valueY) {
         this.clear(f.dyn);
         let x = f.x(this.state.minute);
-        this.svg('line', {x1: x, x2: x, y1: f.m.t, y2: f.h - f.m.b, 'class': 'now-line'}, f.dyn);
+        this.svg('line', { x1: x, x2: x, y1: f.m.t, y2: f.h - f.m.b, 'class': 'now-line' }, f.dyn);
         if (valueY !== null)
-            this.svg('circle', {cx: x, cy: valueY, r: 4.5, fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.5}, f.dyn);
+            this.svg('circle', { cx: x, cy: valueY, r: 4.5, fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.5 }, f.dyn);
     }
 
     // Messpunkt (Mittel je Intervall) an einer Minute
@@ -1018,13 +1178,13 @@ export default class Solarview extends View {
     measuredElevationAt(attr, minute) {
         let st = this.state, C = this.Chart;
         let pts = this.measuredElevation(attr);
-        let spacing = this.Logic.typicalSpacing(pts.map(p => ({minutes: p.minute}))) || 15;
+        let spacing = this.Logic.typicalSpacing(pts.map(p => ({ minutes: p.minute }))) || 15;
         let near = null;
         for (let p of pts)
             if (Math.abs(p.minute - minute) <= Math.max(spacing * 0.75, 5) && (!near || Math.abs(p.minute - minute) < Math.abs(near.minute - minute)))
                 near = p;
-        let diffs = pts.map(p => ({p: p, c: C.interpolate(st.curves.geometric, p.minute)}))
-                .filter(x => x.c !== null && x.c > 5).map(x => Math.abs(x.p.elevation - x.c));
+        let diffs = pts.map(p => ({ p: p, c: C.interpolate(st.curves.geometric, p.minute) }))
+            .filter(x => x.c !== null && x.c > 5).map(x => Math.abs(x.p.elevation - x.c));
         return {
             point: near,
             diff: near && st.curves.geometric.length ? near.elevation - C.interpolate(st.curves.geometric, near.minute) : null,
@@ -1047,15 +1207,15 @@ export default class Solarview extends View {
         if (pos && sel) {
             let t = sel.sunTimes;
             list.push(this.kpi(this.t('kpielevation'), this.deg(pos.apparentElevationDeg),
-                    this.t(pos.aboveHorizon ? 'above' : 'below') + ' · ' + this.t('geometric', {value: this.deg(pos.elevationDeg)}),
-                    pos.aboveHorizon ? '#FFC21A' : 'var(--muted)'));
+                this.t(pos.aboveHorizon ? 'above' : 'below') + ' · ' + this.t('geometric', { value: this.deg(pos.elevationDeg) }),
+                pos.aboveHorizon ? '#FFC21A' : 'var(--muted)'));
             list.push(this.kpi(this.t('kpiazimuth'), this.deg(pos.azimuthDeg), this.Time.compass(pos.azimuthDeg, this.lang())));
             list.push(this.kpi(this.t('kpisunrise'), this.clockRoundedZone(this.isoMs(t.sunrise)),
-                    t.rises.length > 1 ? this.t('rises', {n: t.rises.length}) : '', 'var(--warn)'));
-            list.push(this.kpi(this.t('kpinoon'), this.clockRoundedZone(this.isoMs(t.solarNoon)), this.t('noonheight', {value: this.deg(t.noonElevationDeg)})));
+                t.rises.length > 1 ? this.t('rises', { n: t.rises.length }) : '', 'var(--warn)'));
+            list.push(this.kpi(this.t('kpinoon'), this.clockRoundedZone(this.isoMs(t.solarNoon)), this.t('noonheight', { value: this.deg(t.noonElevationDeg) })));
             list.push(this.kpi(this.t('kpisunset'), this.clockRoundedZone(this.isoMs(t.sunset)), '', 'var(--warn)'));
             list.push(this.kpi(this.t('kpidaylength'), t.dayLength.slice(0, 5) + ' h',
-                    this.t(t.dayType === 'POLAR_DAY' ? 'polarday' : t.dayType === 'POLAR_NIGHT' ? 'polarnight' : 'normalday')));
+                this.t(t.dayType === 'POLAR_DAY' ? 'polarday' : t.dayType === 'POLAR_NIGHT' ? 'polarnight' : 'normalday')));
         }
         // Einstrahlung (erster gewählter W/m²-Messwert) mit Clear-Sky und k (nur ghi)
         let rad = this.radiationAttrs()[0];
@@ -1063,8 +1223,8 @@ export default class Solarview extends View {
             let r = this.radiationAt(st.frames.ghi.rows, st.minute);
             let cs = pos ? this.Time.clearSkyHaurwitz(pos.elevationDeg) : null;
             list.push(this.kpi(st.metas[rad].label, r ? this.num(r.value, 0) + ' W/m²' : this.t('novalue'),
-                    (cs !== null ? this.t('clearskyshort', {value: this.num(cs, 0)}) : '') + (r && r.k !== null ? ' · k = ' + this.num(r.k, 2) : ''),
-                    r && r.bad ? 'var(--bad)' : 'var(--c-ghi)'));
+                (cs !== null ? this.t('clearskyshort', { value: this.num(cs, 0) }) : '') + (r && r.k !== null ? ' · k = ' + this.num(r.k, 2) : ''),
+                r && r.bad ? 'var(--bad)' : 'var(--c-ghi)'));
         }
         // Gemessene Höhe (erste Zenit-/Höhenspalte) gegen die Berechnung
         let sunAttr = this.sunAttrs()[0];
@@ -1072,11 +1232,11 @@ export default class Solarview extends View {
             let m = this.measuredElevationAt(sunAttr, st.minute);
             let sub = [];
             if (m.diff !== null)
-                sub.push(this.t('deviation', {value: this.signed(m.diff)}));
+                sub.push(this.t('deviation', { value: this.signed(m.diff) }));
             if (m.mean !== null)
-                sub.push(this.t('deviationday', {mean: this.deg(m.mean, 2), max: this.deg(m.max, 2)}));
+                sub.push(this.t('deviationday', { mean: this.deg(m.mean, 2), max: this.deg(m.max, 2) }));
             list.push(this.kpi(this.t('kpimeasuredelevation'), m.point ? this.deg(m.point.elevation, 2) : this.t('novalue'),
-                    sub.join(' · '), 'var(--c-measured)'));
+                sub.join(' · '), 'var(--c-measured)'));
         }
         this.el.kpis.replaceChildren(...list);
     }
@@ -1157,24 +1317,28 @@ export default class Solarview extends View {
         let st = this.state, C = this.Chart, lines = [this.clockZone(this.minuteToMs(minute))];
         if (st.curves && st.curves.apparent.length) {
             let az = C.interpolate(st.curves.azimuth, minute, true);
-            lines.push(this.t('ttsun', {elevation: this.deg(C.interpolate(st.curves.apparent, minute)),
-                azimuth: this.deg(az) + ' ' + this.Time.compass(az, this.lang())}));
+            lines.push(this.t('ttsun', {
+                elevation: this.deg(C.interpolate(st.curves.apparent, minute)),
+                azimuth: this.deg(az) + ' ' + this.Time.compass(az, this.lang())
+            }));
         }
         let ghi = st.frames.ghi;
         for (let a of this.radiationAttrs()) {
             let r = this.radiationAt(a === this.radiationAttrs()[0] && ghi ? ghi.rows : this.radiationRows(a), minute);
             if (r)
-                lines.push(st.metas[a].label + ' ' + this.num(r.value, 0) + ' W/m² · ' + this.t('clearskyshort', {value: this.num(r.cs, 0)})
-                        + (r.k !== null ? ' · k ' + this.num(r.k, 2) : '') + (r.bad ? ' · ' + this.t('unplausible') : ''));
+                lines.push(st.metas[a].label + ' ' + this.num(r.value, 0) + ' W/m² · ' + this.t('clearskyshort', { value: this.num(r.cs, 0) })
+                    + (r.k !== null ? ' · k ' + this.num(r.k, 2) : '') + (r.bad ? ' · ' + this.t('unplausible') : ''));
         }
         for (let a of this.sunAttrs()) {
             let m = this.measuredElevationAt(a, minute);
             if (m.point)
-                lines.push(st.metas[a].label + ': ' + this.t('ttmeasuredelevation', {value: this.deg(m.point.elevation, 2),
-                    diff: m.diff === null ? '–' : this.signed(m.diff)}));
+                lines.push(st.metas[a].label + ': ' + this.t('ttmeasuredelevation', {
+                    value: this.deg(m.point.elevation, 2),
+                    diff: m.diff === null ? '–' : this.signed(m.diff)
+                }));
         }
         for (let a of this.otherAttrs()) {
-            let r = this.radiationAt((st.reduced[a] || []).map(x => ({minute: x.minutes, value: x.value})), minute);
+            let r = this.radiationAt((st.reduced[a] || []).map(x => ({ minute: x.minutes, value: x.value })), minute);
             if (r)
                 lines.push(st.metas[a].label + ' ' + this.num(r.value, Math.abs(r.value) >= 100 ? 0 : 1) + (st.metas[a].unit ? ' ' + st.metas[a].unit : ''));
         }
