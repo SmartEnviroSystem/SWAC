@@ -9,13 +9,37 @@
     justify-content: center;
     gap: .35rem;
 }
-.heatmap-categories td { padding: .125rem; }
+/* Compact grid: uk-table would stretch the columns to the full width */
+.heatmap-categories {
+    width: auto;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 2px;
+}
+.heatmap-categories th, .heatmap-categories td { padding: 0; }
+.heatmap-categories thead th {
+    font-size: .7rem;
+    text-transform: none;
+    text-align: center;
+    white-space: nowrap;
+    vertical-align: bottom;
+    padding-bottom: .15rem;
+}
+.heatmap-categories tbody th {
+    font-size: .8rem;
+    text-transform: none;
+    white-space: nowrap;
+    vertical-align: middle;
+    padding-right: .75rem;
+}
 .heatmap-tile {
-    width: 8rem;
-    height: 3rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
     border: 1px solid #d0d0d0;
     cursor: pointer;
 }
+.heatmap-tile svg { width: 1rem; height: 1rem; }
 .heatmap-tile:focus-visible { outline: 3px solid #171717; outline-offset: -4px; }
 .heatmap-status {
     max-width: 90%;
