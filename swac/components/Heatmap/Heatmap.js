@@ -110,7 +110,8 @@ export default class Heatmap extends Present {
             const cell = template.parentElement.lastElementChild;
             cell.hidden = false;
             cell.title = attribute;
-            cell.textContent = set[attribute] ?? '';
+            cell.textContent = document.getElementById(this.options.datadescription)
+                    .swac_comp.formatLegendValue(set[attribute] ?? '');
         }
     }
 
@@ -199,7 +200,8 @@ export default class Heatmap extends Present {
             for (const cell of row.querySelectorAll('.swac_repeatedForValue[data-heatmap-number]')) {
                 const name = cell.getAttribute('swac_attrname');
                 if (attribute === undefined || name === attribute)
-                    cell.textContent = set[name] ?? '';
+                    cell.textContent = document.getElementById(this.options.datadescription)
+                            .swac_comp.formatLegendValue(set[name] ?? '');
             }
         }
     }
@@ -426,7 +428,7 @@ export default class Heatmap extends Present {
                 };
                 let definition = {
                     txt_title: attribute,
-                    txt_desc: min + ' - ' + max,
+                    txt_desc: legend.formatLegendValue(min) + ' - ' + legend.formatLegendValue(max),
                     visualise: true,
                     autoCalculate: true,
                     minValue: min,
