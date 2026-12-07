@@ -1233,8 +1233,13 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         checkElem.addEventListener('change', () => {
             if (typeof desc.autoCalculate === 'boolean') {
                 desc.autoCalculate = checkElem.checked;
-                for (let input of attributeElem.querySelectorAll('.swac_datadescription_value_value'))
+                for (let input of attributeElem.querySelectorAll('.swac_datadescription_value_value')) {
                     input.readOnly = checkElem.checked;
+                    const valueKey = input.dataset.valueKey ?? input.value;
+                    input.value = this.formatLegendValue(valueKey);
+                    input.style.width = input.value.length > 0
+                            ? input.value.length + 'ch' : input.placeholder.length + 'ch';
+                }
             } else {
                 legenddata[attribute].visualise = checkElem.checked;
             }
@@ -1400,10 +1405,13 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         valueData.classList.add('input_nostyle');
         valueData.classList.add('swac_datadescription_value_value');
         valueData.placeholder = 'Datadescription.valuePlaceholder';
-        valueData.style.width = valueData.value.length > 0 ? valueData.value.length + 'ch' : valueData.placeholder.length + 'ch';
         let automaticLimits = typeof legenddata[attribute].autoCalculate === 'boolean';
         valueData.readOnly = automaticLimits && legenddata[attribute].autoCalculate;
         valueData.style.display = automaticLimits ? 'block' : 'none';
+        valueData.dataset.valueKey = String(i);
+        valueData.value = this.formatLegendValue(i);
+        valueData.style.width = valueData.value.length > 0 ? valueData.value.length + 'ch' : valueData.placeholder.length + 'ch';
+        const getValueKey = () => valueData.dataset.valueKey ?? valueData.value;
         valueElem.appendChild(valueData);
 
         // Remove button
@@ -1426,7 +1434,7 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
             visibilityButton.title = hidden ? 'Zeilen dieser Farbe einblenden' : 'Zeilen dieser Farbe ausblenden';
             visibilityButton.setAttribute('aria-label', visibilityButton.title);
             this.requestor.dispatchEvent(new CustomEvent('swac_Datadescription_' + this.requestor.id + '_visibility', {
-                bubbles: true, detail: {attribute, value: valueData.value, color: colorBtn.value, hidden}
+                bubbles: true, detail: {attribute, value: getValueKey(), color: colorBtn.value, hidden}
             }));
         });
 
@@ -1434,7 +1442,7 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         // Event Listeners
         removeBtn.addEventListener('click', () => {
             valueElem.remove();
-            delete legenddata[attribute].values[valueData.value];
+            delete legenddata[attribute].values[getValueKey()];
             this.renderFormatedDataElements();
         })
 
@@ -1452,13 +1460,13 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
             colorBtn.style.setProperty('--color', colorBtn.value);
             if (this.options.predefinedColors) {
                 // fire event only for the selected visuAttribute
-                legenddata[attribute].values[valueData.value].col = colorBtn.value;
+                legenddata[attribute].values[getValueKey()].col = colorBtn.value;
                 this.renderFormatedDataElements();
             }
         });
         colorBtn.addEventListener('focusout', () => {
             if (!this.options.predefinedColors) {
-                legenddata[attribute].values[valueData.value].col = colorBtn.value;
+                legenddata[attribute].values[getValueKey()].col = colorBtn.value;
                 this.renderFormatedDataElements();
             }
         });
@@ -1477,7 +1485,7 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
             }
         });
         valueTxt.addEventListener('focusout', () => {
-            legenddata[attribute].values[valueData.value].txt = valueTxt.value;
+            legenddata[attribute].values[getValueKey()].txt = valueTxt.value;
         });
         valueData.addEventListener('input', () => {
             if (valueData.value.length < 1) {
@@ -1510,7 +1518,8 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
             if (valueData.value === valueDataOld) {
                 return;
             }
-            if (legenddata[attribute].values[valueData.value]) {
+            const oldValueKey = getValueKey();
+            if (legenddata[attribute].values[valueData.value] && valueData.value !== oldValueKey) {
                 UIkit.notification({
                     message: SWAC.lang.dict.Datadescription.valueexists + " (" + valueData.value + ")",
                     status: 'info',
@@ -1524,11 +1533,23 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
                 col: colorBtn.value,
                 txt: valueTxt.value
             };
-            delete legenddata[attribute].values[valueDataOld];
+            delete legenddata[attribute].values[oldValueKey];
+            valueData.dataset.valueKey = valueData.value;
+            valueData.value = this.formatLegendValue(valueData.value);
+            valueData.style.width = valueData.value.length > 0
+                    ? valueData.value.length + 'ch'
+                    : valueData.placeholder.length + 'ch';
             this.renderFormatedDataElements();
         });
 
         return valueElem;
+    }
+
+    formatLegendValue(value) {
+        const number = Number(value);
+        if (String(value).trim() === '' || !Number.isFinite(number))
+            return value;
+        return Number.isInteger(number) ? String(number) : number.toFixed(2);
     }
 
     formatAll() {

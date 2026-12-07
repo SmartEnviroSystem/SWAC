@@ -109,8 +109,8 @@ export default class Heatmap extends Present {
         if (set && template.hasAttribute('data-heatmap-number')) {
             const cell = template.parentElement.lastElementChild;
             cell.hidden = false;
-            cell.textContent = set[attribute] ?? '';
             cell.title = attribute;
+            cell.textContent = set[attribute] ?? '';
         }
     }
 
@@ -404,11 +404,12 @@ export default class Heatmap extends Present {
                 let valid = true;
                 for (let field of legend.requestor.querySelectorAll('[data-statistic]')) {
                     let input = field.parentNode.querySelector('.swac_datadescription_value_value');
-                    if (!input || input.value.trim() === '' || !Number.isFinite(Number(input.value))) {
+                    let value = input?.dataset.valueKey ?? input?.value;
+                    if (!input || value.trim() === '' || !Number.isFinite(Number(value))) {
                         valid = false;
                         break;
                     }
-                    manual.values[String(Number(input.value))] = {
+                    manual.values[String(Number(value))] = {
                         col: field.value || field.getAttribute('data-color'),
                         txt: field.getAttribute('data-label')
                     };
