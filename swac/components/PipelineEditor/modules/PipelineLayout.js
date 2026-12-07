@@ -114,7 +114,7 @@ export function setEditorExpanded(expanded) {
  * @param {number} position - Nullbasierter Index des Ziel-Knotens in der Spur.
  */
 export function scrollToStepNode(position) {
-    const viewport = this.visualViewport;
+    const viewport = this.$('visualViewport');
     if (!viewport) return;
 
     // Vertikale Basisposition des Knotens aus den Layout-Vorgaben berechnen

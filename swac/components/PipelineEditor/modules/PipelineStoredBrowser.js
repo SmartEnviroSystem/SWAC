@@ -1,7 +1,8 @@
-import { getStoredPipeline, listStoredPipelines } from "../backend/PipelineStorageClient.js";
-import { isVisualDraft } from "../storage/PipelineVisualStorage.js";
+import { CONFIG } from "../config/PipelineConfig.js";
+import { getStoredPipeline, listPipelineEdges, listStoredPipelines } from "../backend/PipelineStorageClient.js";
+import { getVisualDraftRecord, isVisualDraft } from "../storage/PipelineVisualStorage.js";
 import { mountPipelineBackendWorkbench } from "../backend/PipelineBackendWorkbench.js";
-import {loadStoredVisualTree} from "./PipelineVisualPersistence.js";
+import { loadStoredVisualTree } from "./PipelineVisualPersistence.js";
 
 let editor = null;
 
@@ -9,96 +10,113 @@ export function initPipelineStoredBrowser(editorN) {
     editor = editorN;
 }
 
-/**
- * Registriert die Click-Handler für den Browser gespeicherter Pipelines
- * (Aktualisieren, Laden in Backend- oder Visual-Ansicht, Anlegen, Anzeigen und Schließen).
- */
+async function listVisualDraftRecords() {
+    const url = `${CONFIG.endpoints.records}/${encodeURIComponent(CONFIG.endpoints.draftPipelines)}?storage=${encodeURIComponent(CONFIG.storage)}`;
+    const response = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin'
+    });
+    if (!response.ok) throw new Error(`SmartData HTTP ${response.status}`);
+    const data = await response.json();
+    const records = Array.isArray(data?.records) ? data.records : [];
+    return records.filter(r => isVisualDraft(r.definition));
+}
+
 export function setupStoredPipelineBrowser() {
-    // Liste gespeicherter Pipelines neu laden
     editor.$('storedPipelinesRefresh')?.addEventListener('click', () => {
         void refreshStoredPipelines();
     });
 
-    // Neuen Backend-Pipeline-Eintrag anlegen
     editor.$('storedPipelinesNewBackend')?.addEventListener('click', () => editor.openNewStoredBackendPipeline());
 
-    // Gespeicherte Pipeline in die Backend-Ansicht laden
     editor.$('storedPipelinesLoad')?.addEventListener('click', () => {
-        void loadStoredPipelineIntoBackendView();
+        void loadSelectedPipelineAutomatically();
     });
 
-    // Gespeicherte Pipeline als visuellen Baum laden
     editor.$('storedPipelinesLoadVisual')?.addEventListener('click', () => {
         void loadStoredVisualTree();
     });
 
-    // Backend-Pipeline-Ansicht wieder schließen
+    editor.$('storedPipelineSelect')?.addEventListener('change', () => {
+        const select = editor.$('storedPipelineSelect');
+        if (!select?.value) return;
+        void loadSelectedPipelineAutomatically();
+    });
+
     editor.$('backendPipelineClose')?.addEventListener('click', () => {
         closeBackendPipelineView();
     });
 
-    // Details oder Inhalt der gewählten gespeicherten Pipeline anzeigen
     editor.$('storedPipelinesView')?.addEventListener('click', () => {
         void showStoredPipeline();
     });
 }
 
-
-/**
- * Lädt gespeicherte Pipelines aus SmartData neu, befüllt das Auswahlfeld
- * (`<select>`) und stellt nach Möglichkeit die vorherige Auswahl wieder her.
- *
- * @returns {Promise<void>} Löst auf, sobald Ladevorgang und UI-Update abgeschlossen sind.
- */
-export async function refreshStoredPipelines() {
+export async function refreshStoredPipelines(selectValue = null) {
     const select = editor.$('storedPipelineSelect');
     const status = editor.$('storedPipelineStatus');
     if (!select || !status) return;
 
-    // Aktuelle Auswahl merken und Select während des Ladevorgangs sperren
-    const previous = select.value;
+    const previous = selectValue ?? select.value;
     select.disabled = true;
     status.textContent = 'Pipelines werden geladen...';
 
     try {
-        const records = await listStoredPipelines();
+        const [drafts, backendPipelines] = await Promise.all([
+            listVisualDraftRecords().catch(() => []),
+            listStoredPipelines().catch(() => [])
+        ]);
 
-        // Bestehende Optionen entfernen und Platzhalter neu aufbauen
+        const linkedBackendIds = new Set();
         select.replaceChildren();
+
         const placeholder = document.createElement('option');
         placeholder.value = '';
-        placeholder.textContent = 'Pipeline auswÃ¤hlen'; // Achtung: Encoding-Fehler („auswählen“)
+        placeholder.textContent = 'Pipeline auswählen';
         select.appendChild(placeholder);
 
-        // Nur Datensätze mit gültiger, positiver Ganzzahl-ID übernehmen
-        for (const record of records) {
-            const id = Number(record.id);
-            if (!Number.isSafeInteger(id) || id <= 0) continue;
+        for (const draft of drafts) {
+            const draftId = Number(draft.id);
+            if (!Number.isSafeInteger(draftId) || draftId <= 0) continue;
+
+            const backendId = Number(draft.definition?.backend_pipeline_id);
+            const hasBackend = Number.isSafeInteger(backendId) && backendId > 0;
+            if (hasBackend) linkedBackendIds.add(backendId);
 
             const option = document.createElement('option');
-            option.value = String(id);
-            option.textContent = `${record.name || 'Pipeline'} (ID ${id})${isVisualDraft(record.definition) ? ' · SWAC-Entwurf' : ''}`;
+            option.value = `draft:${draftId}`;
+            option.dataset.draftId = String(draftId);
+            if (hasBackend) option.dataset.backendId = String(backendId);
+
+            const suffix = hasBackend ? ` · Backend #${backendId}` : ' · nur SWAC-Entwurf';
+            option.textContent = `${draft.name || 'Pipeline'} (SWAC #${draftId}${suffix})`;
             select.appendChild(option);
         }
 
-        // Frühere Auswahl nur setzen, wenn die Option weiterhin existiert
-        if ([...select.options].some(option => option.value === previous)) select.value = previous;
-        status.textContent = `${select.options.length - 1} Pipeline(s) aus SmartData geladen.`;
+        for (const record of backendPipelines) {
+            const id = Number(record.id);
+            if (!Number.isSafeInteger(id) || id <= 0 || linkedBackendIds.has(id)) continue;
+
+            const option = document.createElement('option');
+            option.value = `backend:${id}`;
+            option.dataset.backendId = String(id);
+            const startInfo = record.startjob_id != null ? ` · Startjob ${record.startjob_id}` : '';
+            option.textContent = `${record.name || 'Backend-Pipeline'} (Backend #${id}${startInfo})`;
+            select.appendChild(option);
+        }
+
+        if ([...select.options].some(option => option.value === previous)) {
+            select.value = previous;
+        }
+        status.textContent = `${select.options.length - 1} Pipeline(s) geladen.`;
     } catch (error) {
         status.textContent = `SmartData-Laden fehlgeschlagen: ${error.message}`;
     } finally {
-        // Select in jedem Fall wieder freigeben
         select.disabled = false;
     }
 }
 
-/**
- * Blendet reguläre Editor-Bereiche vorübergehend aus, macht den Backend-Pipeline-Viewer
- * sichtbar und mountet darin die Workbench zum Bearbeiten eines Backend-Datensatzes.
- *
- * @param {object} record - Geladener Backend-Pipeline-Datensatz inklusive Definition/Metadaten.
- * @throws {Error} Wenn der Viewer oder der übergeordnete Pipeline-Editor-Bereich im DOM fehlt.
- */
 export function openBackendRecordEditor(record) {
     const viewer = editor.$('backendPipelineViewer');
     if (!viewer) throw new Error('Backend-Pipeline-Viewer fehlt.');
@@ -106,20 +124,16 @@ export function openBackendRecordEditor(record) {
     const section = viewer.closest('section[aria-label="Pipeline-Editor"]');
     if (!section) throw new Error('Pipeline-Editor-Bereich fehlt.');
 
-    // Vorherige Workbench-Zustände sauber zurücksetzen, bevor neu aufgebaut wird
     closeBackendPipelineView();
 
-    // Geschwisterelemente außer Viewer und Kartenkopf merken und ausblenden,
-    // damit deren ursprünglicher display-Wert beim Schließen wiederhergestellt werden kann
     editor.backendViewerHidden = [...section.children]
         .filter(el => el !== viewer && !el.classList.contains('pm-card-head'))
-        .map(el => ({element: el, display: el.style.display}));
+        .map(el => ({ element: el, display: el.style.display }));
     for (const item of editor.backendViewerHidden) item.element.style.display = 'none';
 
-    // Einstellungen-Bereich ebenfalls temporär verstecken
     const settings = editor.root.querySelector('section.pm-settings');
     if (settings) {
-        editor.backendSettingsHidden = {element: settings, display: settings.style.display};
+        editor.backendSettingsHidden = { element: settings, display: settings.style.display };
         settings.style.display = 'none';
     }
 
@@ -130,46 +144,34 @@ export function openBackendRecordEditor(record) {
         editor.backendWorkbench = mountPipelineBackendWorkbench({
             viewer,
             record,
-            actions: editor.pipelineActions || [],
+            jobs: editor.availableJobs || [],
             onClose: () => closeBackendPipelineView(),
             onSaved: async saved => {
-                // Liste aktualisieren und gespeicherten Eintrag erneut auswählen
-                await refreshStoredPipelines();
-                const select = editor.$('storedPipelineSelect');
-                if (select) select.value = String(saved.id);
+                await refreshStoredPipelines(`backend:${saved.id}`);
                 const status = editor.$('storedPipelineStatus');
-                if (status) status.textContent = `Pipeline ${saved.id} in SmartData gespeichert und geprüft.`;
+                if (status) status.textContent = `Pipeline ${saved.id} in datajobs_pipelines & datajobs_edges gespeichert.`;
             }
         });
     } catch (error) {
-        // Bei Mount-Fehlern ausgeblendete Bereiche wiederherstellen und Fehler weiterreichen
         closeBackendPipelineView();
         throw error;
     }
 
-    viewer.scrollIntoView({behavior: 'auto', block: 'nearest'});
+    viewer.scrollIntoView({ behavior: 'auto', block: 'nearest' });
 }
 
-/**
- * Baut die Backend-Pipeline-Workbench ab, stellt zuvor ausgeblendete
- * Editor- und Einstellungsbereiche wieder her und versteckt den Viewer.
- */
 export function closeBackendPipelineView() {
-    // Laufende Workbench sauber abbauen und Referenz lösen (auch idempotent beim erneuten Aufruf)
     editor.backendWorkbench?.destroy?.();
     editor.backendWorkbench = null;
 
-    // Ursprüngliche display-Werte der ausgeblendeten Editor-Elemente wiederherstellen
     for (const item of editor.backendViewerHidden || []) item.element.style.display = item.display;
     editor.backendViewerHidden = [];
 
-    // Einstellungsbereich wieder einblenden, falls er zuvor versteckt wurde
     if (editor.backendSettingsHidden) {
         editor.backendSettingsHidden.element.style.display = editor.backendSettingsHidden.display;
         editor.backendSettingsHidden = null;
     }
 
-    // Viewer selbst komplett ausblenden
     const viewer = editor.$('backendPipelineViewer');
     if (viewer) {
         viewer.hidden = true;
@@ -177,73 +179,67 @@ export function closeBackendPipelineView() {
     }
 }
 
-
-/**
- * Lädt eine ausgewählte gespeicherte Pipeline, gibt sie formatiert als JSON
- * in der Vorschau aus und klappt den zugehörigen Details-Bereich auf, ohne
- * das VisualModel zu verändern.
- *
- * @returns {Promise<void>} Löst auf, sobald Laden und JSON-Anzeige abgeschlossen sind.
- */
 async function showStoredPipeline() {
     const select = editor.$('storedPipelineSelect');
     const status = editor.$('storedPipelineStatus');
     const preview = editor.$('storedPipelineJson');
     const details = editor.$('storedPipelineJsonDetails');
+    const opt = select?.selectedOptions?.[0];
 
-    // Ohne gewählte Pipeline oder benötigte DOM-Elemente abbrechen
     if (!select?.value || !status || !preview || !details) {
-        if (status) status.textContent = 'Bitte zuerst eine Pipeline auswÃ¤hlen.'; // Achtung: Encoding-Fehler („auswählen“)
+        if (status) status.textContent = 'Bitte zuerst eine Pipeline auswählen.';
         return;
     }
 
     try {
-        const record = await getStoredPipeline(select.value);
+        const draftId = opt?.dataset?.draftId;
+        const backendId = opt?.dataset?.backendId;
 
-        // Nur relevante Felder formatiert als JSON darstellen (2 Leerzeichen Einrückung)
-        preview.textContent = JSON.stringify({
-            id: record.id,
-            name: record.name,
-            definition: record.definition
-        }, null, 2);
+        const payload = {};
+        if (draftId) {
+            payload.swac_draft = await getVisualDraftRecord(draftId);
+        }
+        if (backendId) {
+            payload.backend_pipeline = await getStoredPipeline(backendId);
+            payload.edges = await listPipelineEdges(backendId);
+        }
 
+        preview.textContent = JSON.stringify(payload, null, 2);
         details.open = true;
-        status.textContent = `Pipeline ${record.id} geladen (JSON-Ansicht, VisualModel unverÃ¤ndert).`; // Achtung: Encoding-Fehler („unverändert“)
+        status.textContent = 'Pipeline-Details geladen (JSON-Ansicht).';
     } catch (error) {
         status.textContent = `Pipeline konnte nicht geladen werden: ${error.message}`;
     }
 }
 
-/**
- * Lädt den ausgewählten Pipeline-Datensatz aus dem Speicher und öffnet ihn
- * je nach Format entweder im visuellen Entwurfsbaum oder im Backend-Editor.
- *
- * @returns {Promise<void>} Löst auf, sobald der Ladevorgang und das Öffnen der Ansicht abgeschlossen sind.
- */
-async function loadStoredPipelineIntoBackendView() {
+async function loadSelectedPipelineAutomatically() {
     const select = editor.$('storedPipelineSelect');
     const status = editor.$('storedPipelineStatus');
+    const opt = select?.selectedOptions?.[0];
 
-    // Ohne gewählte Pipeline-ID gar nicht erst einen Request absetzen
-    if (!select?.value) {
+    if (!select?.value || !opt) {
         if (status) status.textContent = 'Bitte eine gespeicherte Pipeline auswählen.';
         return;
     }
 
-    if (status) status.textContent = 'Backend-Pipeline wird geladen...';
+    if (opt.dataset.draftId) {
+        await loadStoredVisualTree();
+        return;
+    }
+
+    const backendId = opt.dataset.backendId;
+    if (!backendId) {
+        if (status) status.textContent = 'Ungültige Pipeline-Auswahl.';
+        return;
+    }
+
+    if (status) status.textContent = 'Backend-Pipeline und Kanten werden geladen...';
 
     try {
-        const record = await getStoredPipeline(select.value);
-
-        // SWAC-Entwürfe in die visuelle Baumansicht umleiten statt als Backend-Graph zu öffnen
-        if (isVisualDraft(record.definition)) {
-            await loadStoredVisualTree(record);
-            return;
-        }
-
-        // Echten Backend-Graph in dessen eigenem Editor öffnen
-        openBackendRecordEditor(record);
-        if (status) status.textContent = `Pipeline ${record.id} zur Bearbeitung geladen (Backend-Graph).`;
+        const record = await getStoredPipeline(backendId);
+        const edges = await listPipelineEdges(record.id);
+        openBackendRecordEditor({ ...record, edges });
+        if (status) status.textContent = `Backend-Pipeline ${record.id} (${edges.length} Kante(n)) zur Bearbeitung geladen.`;
     } catch (error) {
         if (status) status.textContent = `Laden fehlgeschlagen: ${error.message}`;
     }

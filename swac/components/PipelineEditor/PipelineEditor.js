@@ -1,4 +1,10 @@
 import View from '../../View.js';
+import {
+    getPipelineStates,
+    startPipelineExecution,
+    stopPipelineExecution
+} from './backend/PipelineExecutionAdapter.js';
+import { listPipelineLogs } from './backend/PipelineStorageClient.js';
 import forms from './forms/PipelineForms.js';
 import {createPipelineDraft, postPipelineDraft} from './backend/PipelineBackendClient.js';
 import { CONFIG } from './config/PipelineConfig.js';
@@ -383,29 +389,25 @@ export default class PipelineEditor extends View {
     }
 
     openNewStoredBackendPipeline() {
+        const defaultStartJobId = this.availableJobs?.[0]?.id != null
+            ? Number(this.availableJobs[0].id)
+            : null;
         const record = {
             id: null,
             name: 'Neue Backend-Pipeline',
-            definition: {
-                entry: 'check',
-                steps: {
-                    check: {
-                        action: 'CheckNet',
-                        params: {
-                            url: `${window.location.origin}${CONFIG.endpoints.actions}`,
-                            statuscode: 200,
-                            requestmethod: 'GET'
-                        }
-                    }
-                },
-                connections: []
-            }
+            desc: '',
+            timerenabled: null,
+            timerstart: null,
+            timerstop: null,
+            timerrepeatsecs: null,
+            priority: null,
+            startjob_id: defaultStartJobId,
+            edges: []
         };
         this.openBackendRecordEditor(record);
         const status = this.$('storedPipelineStatus');
-        if (status) status.textContent = 'Neue Backend-Pipeline lokal erstellt, noch NICHT gespeichert.';
+        if (status) status.textContent = 'Neue Backend-Pipeline für datajobs_pipelines & datajobs_edges erstellt (noch nicht gespeichert).';
     }
-
     async loadData() {
         await this.loadAvailableTables();
         await this.loadExistingJobs();
@@ -795,9 +797,23 @@ export default class PipelineEditor extends View {
     }
 
 
-    /** BEGINN MOCKUP runPipeline **/
-    sleep(ms) {
-        return new Promise((resolve) => setTimeout(resolve, ms));
+    /** BEGIN runPipeline **/
+    resolveBackendPipelineId(tree) {
+        if (tree?.backendPipelineId != null) {
+            const n = Number(tree.backendPipelineId);
+            if (Number.isSafeInteger(n) && n > 0) return n;
+        }
+        const opt = this.$('storedPipelineSelect')?.selectedOptions?.[0];
+        const raw = opt?.dataset?.backendId ?? '';
+        const n = Number(raw);
+        return Number.isSafeInteger(n) && n > 0 ? n : null;
+    }
+
+    stopPipelinePolling() {
+        if (this.livePollTimer != null) {
+            window.clearTimeout(this.livePollTimer);
+            this.livePollTimer = null;
+        }
     }
 
     getStepState(treeId, step, index) {
@@ -810,20 +826,52 @@ export default class PipelineEditor extends View {
     getRunSteps(tree) {
         const p = tree.data;
         return [
-            {step: 'source', index: 0, ms: CONFIG.mockRun.source},
-            {step: 'consolidation', index: 0, ms: CONFIG.mockRun.consolidation},
-            ...this.getFilterSteps(p).map((_, i) => ({step: 'filter', index: i, ms: CONFIG.mockRun.filter, fail: true})),
-            ...this.getScriptSteps(p).map((_, i) => ({step: 'script', index: i, ms: CONFIG.mockRun.script})),
-            {step: 'target', index: 0, ms: CONFIG.mockRun.target}
+            { step: 'source', index: 0 },
+            { step: 'consolidation', index: 0 },
+            ...this.getFilterSteps(p).map((_, i) => ({ step: 'filter', index: i })),
+            ...this.getScriptSteps(p).map((_, i) => ({ step: 'script', index: i })),
+            { step: 'target', index: 0 }
         ];
     }
 
     async runPipeline() {
-        if (this.isRunning) return;
         const tree = this.pipelineTrees.find((t) => t.id === this.activeTreeId);
         if (!tree) return;
 
+        const backendPipelineId = this.resolveBackendPipelineId(tree);
+        if (!backendPipelineId) {
+            const msg = 'Kein Backend-Job verknüpft. Bitte im Baustein „Skript / Job“ einen vorhandenen Job auswählen und die Pipeline speichern.';
+            this.runResults = this.runResults || {};
+            this.runResults[tree.id] = 'error';
+            treeManager.renderTreeList();
+            const banner = this.$('visualModelMessage');
+            if (banner) {
+                banner.textContent = `✕ ${msg}`;
+                banner.classList.add('pm-vm-message-error');
+                banner.hidden = false;
+            }
+            return;
+        }
+
+        // Erneuter Klick während laufender Ausführung sendet stopPipeline
+        if (this.isRunning && this.activeBackendRunPipelineId === backendPipelineId) {
+            try {
+                await stopPipelineExecution(backendPipelineId);
+                this.stopPipelinePolling();
+                this.isRunning = false;
+                this.activeBackendRunPipelineId = null;
+                this.runResults[tree.id] = 'idle';
+                this.renderFlow();
+            } catch (err) {
+                this.showMessage?.(`Stoppen fehlgeschlagen: ${err.message}`);
+            }
+            return;
+        }
+
+        if (this.isRunning) return;
+
         this.isRunning = true;
+        this.activeBackendRunPipelineId = backendPipelineId;
         this.visualModelMessage = this.$('visualModelMessage');
         if (this.visualModelMessage) {
             this.visualModelMessage.hidden = true;
@@ -832,51 +880,103 @@ export default class PipelineEditor extends View {
         this.runResults = this.runResults || {};
         this.runResults[tree.id] = 'running';
 
-        // Erstellt eine Liste aller vorhandenen Pipeline-Bäume
-        treeManager.renderTreeList();
+        const steps = this.getRunSteps(tree);
+        const firstScriptIdx = steps.findIndex(s => s.step === 'script');
+        this.runState = {
+            treeId: tree.id,
+            steps,
+            active: firstScriptIdx >= 0 ? firstScriptIdx : 0,
+            error: null,
+            errorMessage: ''
+        };
+        this.renderFlow();
 
-        let current = 0;
         try {
-            const steps = this.getRunSteps(tree).map((s) => ({
-                ...s,
-                run: async () => {
-                    await this.sleep(s.ms);
-                    if (s.fail) throw new Error(`Schritt „${this.labels?.[s.step] ?? s.step}“ ist fehlgeschlagen (Simulation).`);
-                }
-            }));
-            this.runState = {treeId: tree.id, steps, active: -1, error: null, errorMessage: ''};
-
-            for (let i = 0; i < steps.length; i++) {
-                current = i;
-                const {step, index} = steps[i];
-
-                this.runState.active = i;
-                this.runState.error = null;
-
-                this.selectStep(step, index);
-                this.scrollToStepNode(i);
-
-                await steps[i].run();
-            }
-
-            this.runState.active = steps.length;
-            this.runResults[tree.id] = 'success';
+            const startRes = await startPipelineExecution(backendPipelineId);
+            this.activeChainRunId = startRes?.chainrunid || null;
+            this.showMessage?.(`Backend-Pipeline ${backendPipelineId} gestartet (chainrunid: ${this.activeChainRunId || 'läuft'}).`);
+            await this.pollBackendExecution(tree, backendPipelineId);
         } catch (err) {
-            console.error('Pipeline-Lauf fehlgeschlagen:', err);
+            console.error('Pipeline-Start fehlgeschlagen:', err);
+            this.isRunning = false;
+            this.activeBackendRunPipelineId = null;
             this.runResults[tree.id] = 'error';
             if (this.runState) {
-                this.runState.error = current;
+                this.runState.error = this.runState.active;
                 this.runState.errorMessage = err.message;
             }
-            const banner = this.visualModelMessage;
-            if (banner) {
-                banner.textContent = `✕ Lauf abgebrochen bei Schritt ${current + 1} von ${this.runState.steps.length}: ${err.message}`;
-                banner.classList.add('pm-vm-message-error');
-                banner.hidden = false;
+            if (this.visualModelMessage) {
+                this.visualModelMessage.textContent = `✕ Backend-Start fehlgeschlagen: ${err.message}`;
+                this.visualModelMessage.classList.add('pm-vm-message-error');
+                this.visualModelMessage.hidden = false;
             }
-        } finally {
+            this.renderFlow();
+        }
+    }
+
+    async pollBackendExecution(tree, backendPipelineId) {
+        try {
+            const [statesPayload, logs] = await Promise.all([
+                getPipelineStates(),
+                listPipelineLogs({
+                    chainId: backendPipelineId,
+                    ...(this.activeChainRunId ? { chainRunId: this.activeChainRunId } : {})
+                }).catch(() => [])
+            ]);
+
+            const pipelinesMap = statesPayload?.pipelines || {};
+            const pState = pipelinesMap[String(backendPipelineId)] ?? pipelinesMap[backendPipelineId] ?? null;
+            const stateName = String(pState?.state || '').toLowerCase();
+
+            if (stateName === 'running' || stateName === 'waiting') {
+                this.renderFlow();
+                this.livePollTimer = window.setTimeout(() => {
+                    void this.pollBackendExecution(tree, backendPipelineId);
+                }, 1500);
+                return;
+            }
+
+            this.stopPipelinePolling();
             this.isRunning = false;
-            this.renderFlow();   // aktualisiert Step-Nav, Baum und Liste
+            this.activeBackendRunPipelineId = null;
+
+            const hasError = stateName === 'error' || stateName === 'failed' ||
+                logs.some(entry => String(entry?.state || '').toLowerCase() === 'error');
+
+            if (hasError) {
+                const errLog = logs.find(entry => String(entry?.state || '').toLowerCase() === 'error');
+                const errText = errLog?.message || pState?.message || `Status: ${stateName || 'error'}`;
+                this.runResults[tree.id] = 'error';
+                if (this.runState) {
+                    this.runState.error = this.runState.active;
+                    this.runState.errorMessage = errText;
+                }
+                if (this.visualModelMessage) {
+                    this.visualModelMessage.textContent = `✕ Pipeline ${backendPipelineId} fehlgeschlagen: ${errText}`;
+                    this.visualModelMessage.classList.add('pm-vm-message-error');
+                    this.visualModelMessage.hidden = false;
+                }
+            } else {
+                this.runResults[tree.id] = 'success';
+                if (this.runState) {
+                    this.runState.active = this.runState.steps.length;
+                    this.runState.error = null;
+                }
+                this.showMessage?.(`Pipeline ${backendPipelineId} erfolgreich beendet (${logs.length} Log-Einträge).`);
+            }
+
+            this.renderFlow();
+        } catch (err) {
+            this.stopPipelinePolling();
+            this.isRunning = false;
+            this.activeBackendRunPipelineId = null;
+            this.runResults[tree.id] = 'error';
+            if (this.visualModelMessage) {
+                this.visualModelMessage.textContent = `✕ Statusabfrage fehlgeschlagen: ${err.message}`;
+                this.visualModelMessage.classList.add('pm-vm-message-error');
+                this.visualModelMessage.hidden = false;
+            }
+            this.renderFlow();
         }
     }
 
@@ -888,7 +988,6 @@ export default class PipelineEditor extends View {
         return null;
     }
 
-    /** Setzt die Zustandsklassen auf den Buttons der Step-Nav */
     updateNavRunState() {
         const rs = this.runState;
 
@@ -910,7 +1009,6 @@ export default class PipelineEditor extends View {
             if (cls === 'running') node.setAttribute('aria-current', 'step');
         });
     }
-
     /** ENDE MOCKUP runPipeline **/
 
     /**
