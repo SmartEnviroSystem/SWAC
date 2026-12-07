@@ -270,6 +270,19 @@ export default class LinechartSPL extends Plugin {
                 scales: this.options.scales,
                 plugins: {
                     legend: this.options.legend,
+	            tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (label.endsWith('_swac_sampling_interval_sec')) {
+                                    label = SWAC.lang.getTranslationForId('Charts_Linechart.sampling_interval');
+                                    } else if (label.endsWith('_swac_sampling_median_sec')) {
+                                        label = SWAC.lang.getTranslationForId('Charts_Linechart.sampling_median');
+				    }
+                                return label + ': ' + context.formattedValue + 's';
+                            }
+                        }
+                    },
                     zoom: {
                         zoom: {
                             wheel: {
