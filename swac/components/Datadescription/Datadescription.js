@@ -1412,6 +1412,24 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         removeBtn.classList.add('swac_datadescription_removebutton');
         valueElem.appendChild(removeBtn);
 
+        const visibilityButton = document.createElement('button');
+        visibilityButton.type = 'button';
+        visibilityButton.className = 'swac_datadescription_value_visibility';
+        visibilityButton.setAttribute('uk-icon', 'icon: eye');
+        visibilityButton.title = 'Zeilen dieser Farbe ausblenden';
+        visibilityButton.setAttribute('aria-label', visibilityButton.title);
+        valueElem.insertBefore(visibilityButton, colorBtn);
+        visibilityButton.addEventListener('click', () => {
+            const hidden = visibilityButton.dataset.hidden !== 'true';
+            visibilityButton.dataset.hidden = String(hidden);
+            visibilityButton.setAttribute('uk-icon', hidden ? 'icon: eye-slash' : 'icon: eye');
+            visibilityButton.title = hidden ? 'Zeilen dieser Farbe einblenden' : 'Zeilen dieser Farbe ausblenden';
+            visibilityButton.setAttribute('aria-label', visibilityButton.title);
+            this.requestor.dispatchEvent(new CustomEvent('swac_Datadescription_' + this.requestor.id + '_visibility', {
+                bubbles: true, detail: {attribute, value: valueData.value, color: colorBtn.value, hidden}
+            }));
+        });
+
 
         // Event Listeners
         removeBtn.addEventListener('click', () => {
@@ -1484,8 +1502,11 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
                 valueData.value = valueDataOld;
                 return;
             }
-            if (automaticLimits)
-                valueData.value = Number(valueData.value).toExponential();
+            if (valueData.value.trim() !== '' && Number.isFinite(Number(valueData.value)))
+                valueData.value = String(Number(valueData.value));
+            valueData.style.width = valueData.value.length > 0
+                    ? valueData.value.length + 'ch'
+                    : valueData.placeholder.length + 'ch';
             if (valueData.value === valueDataOld) {
                 return;
             }
