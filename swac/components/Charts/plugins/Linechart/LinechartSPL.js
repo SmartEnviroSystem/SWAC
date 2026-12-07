@@ -48,8 +48,10 @@ export default class LinechartSPL extends Plugin {
 	    if (pluginConfig && typeof pluginConfig.sharedYAxis !== 'undefined') {
     	    	thisRef.options.sharedYAxis = pluginConfig.sharedYAxis;
 	    }
-                thisRef.options.legend = pluginConfig.legend;
-
+            thisRef.options.legend = pluginConfig.legend;
+	    if (pluginConfig && typeof pluginConfig.sharedYAxis !== 'undefined') {
+    		thisRef.options.sharedYAxis = pluginConfig.sharedYAxis;
+	    }
             // Check if content area is available
             if (!thisRef.contElements || thisRef.contElements.length === 0) {
                 Msg.error('LinechartSPL', 'This plugin needs a contElement to insert the chart.', this.requestor);
