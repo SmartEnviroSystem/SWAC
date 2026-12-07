@@ -1160,28 +1160,31 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         //Title Wrapper and settings
         const wrapperTitleElem = attributeElem.querySelector('.swac_datadescription_wrapper_title');
         const borderColorAttributeElem = attributeElem.querySelector('.swac_datadescription_attribute_border_color');
-        borderColorAttributeElem.setAttribute('uk-tooltip', 'Datadescription.borderColorTooltip');
+        borderColorAttributeElem?.setAttribute('uk-tooltip', 'Datadescription.borderColorTooltip');
         const deleteAttributeElem = attributeElem.querySelector('.swac_datadescription_attribute_delete');
         deleteAttributeElem.setAttribute('uk-tooltip', 'Datadescription.attributeDeleteTooltip');
         if (desc.col) {
             desc.col = Colorcalculations.stringToHex(desc.col);
-            borderColorAttributeElem.value = desc.col;
-
-            borderColorAttributeElem.style.setProperty('--color', desc.col);
+            if (borderColorAttributeElem) {
+                borderColorAttributeElem.value = desc.col;
+                borderColorAttributeElem.style.setProperty('--color', desc.col);
+            }
         }
-        borderColorAttributeElem.addEventListener('input', () => {
+        borderColorAttributeElem?.addEventListener('input', () => {
             borderColorAttributeElem.style.setProperty('--color', borderColorAttributeElem.value);
         })
-        borderColorAttributeElem.addEventListener('focusout', () => {
+        borderColorAttributeElem?.addEventListener('focusout', () => {
             legenddata[attribute].col = borderColorAttributeElem.value;
             this.renderFormatedDataElements();
         })
         wrapperTitleElem.addEventListener('mouseover', () => {
-            borderColorAttributeElem.style.display = 'block'
+            if (borderColorAttributeElem)
+                borderColorAttributeElem.style.display = 'block'
             deleteAttributeElem.style.display = 'block'
         });
         wrapperTitleElem.addEventListener('mouseout', () => {
-            borderColorAttributeElem.style.display = 'none'
+            if (borderColorAttributeElem)
+                borderColorAttributeElem.style.display = 'none'
             deleteAttributeElem.style.display = 'none'
         });
 
