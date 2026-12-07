@@ -1,5 +1,16 @@
-import {buildVisualDefinition, persistVisualRecord, readVisualDefinition} from "../storage/PipelineVisualStorage.js";
-import {getStoredPipeline} from "../backend/PipelineStorageClient.js";
+import {
+    buildVisualDefinition,
+    getVisualDraftRecord,
+    persistVisualRecord,
+    readVisualDefinition,
+    registerJobPipelineFromVisual
+} from "../storage/PipelineVisualStorage.js";
+import {
+    createEdgeRecord,
+    deleteEdgeRecord,
+    listPipelineEdges,
+    updatePipelineRecord
+} from "../backend/PipelineStorageClient.js";
 
 let editor = null;
 
@@ -7,18 +18,10 @@ export function initPipelineVisualPersistence(editorN) {
     editor = editorN;
 }
 
-/**
- * Registriert die Event-Listener für das Speichern (`POST`), Aktualisieren (`PUT`)
- * und Umbenennen von VisualModel-Bäumen und initialisiert den UI-Zustand.
- */
 export function setupVisualPersistence() {
-    // Neuen VisualModel-Entwurf in der Datenbank anlegen
     editor.$('visualDbCreate')?.addEventListener('click', () => void persistVisualTree('POST'));
-
-    // Bestehenden VisualModel-Entwurf in der Datenbank aktualisieren
     editor.$('visualDbUpdate')?.addEventListener('click', () => void persistVisualTree('PUT'));
 
-    // Baumname nur bei nicht-leerer Eingabe übernehmen und Graph neu zeichnen
     editor.$('visualDbName')?.addEventListener('change', event => {
         const tree = (editor.pipelineTrees || []).find(t => t.id === editor.activeTreeId);
         if (tree && event.target.value.trim()) {
@@ -27,45 +30,64 @@ export function setupVisualPersistence() {
         }
     });
 
-    // Initialen Button- und Statuszustand passend zum aktiven Baum setzen
     syncVisualPersistenceUi();
 }
 
-
-/**
- * Synchronisiert Namensfeld, Update-Button und Statusanzeige der visuellen
- * Persistenz-UI mit dem aktuell aktiven Pipeline-Baum und dem laufenden
- * Speicher-/Ladezustand.
- */
 export function syncVisualPersistenceUi() {
     const tree = (editor.pipelineTrees || []).find(t => t.id === editor.activeTreeId);
 
-    // Namen nur überschreiben, wenn ein aktiver Baum gefunden wurde
     const name = editor.$('visualDbName');
     if (name && tree) name.value = tree.name;
 
-    // Aktualisieren ist nur möglich, wenn bereits ein DB-Datensatz existiert und gerade keine Aktion läuft
     const update = editor.$('visualDbUpdate');
     if (update) update.disabled = !tree?.storedVisualId || editor.visualPersistenceBusy;
 
-    // Status zwischen bestehendem DB-Entwurf und rein lokalem Baum unterscheiden
     const status = editor.$('visualDbStatus');
-    if (status) status.textContent = tree?.storedVisualId
-        ? `VisualModel-Entwurf: Datenbank-ID ${tree.storedVisualId} · nicht ausführbar.`
-        : 'Lokaler VisualModel-Baum · noch nicht in PostgreSQL gespeichert.';
+    if (status) {
+        if (tree?.storedVisualId && tree?.backendPipelineId) {
+            status.textContent = `SWAC-ID ${tree.storedVisualId} · ausführbar über Backend-ID ${tree.backendPipelineId}.`;
+        } else if (tree?.storedVisualId) {
+            status.textContent = `SWAC-Entwurf ID ${tree.storedVisualId} · kein Backend-Job verknüpft.`;
+        } else {
+            status.textContent = 'Lokaler VisualModel-Baum · noch nicht in PostgreSQL gespeichert.';
+        }
+    }
 }
 
+function collectConfiguredJobIds(tree) {
+    const ids = [];
+    const mainJob = Number(tree?.data?.jobId);
+    if (tree?.data?.scriptType === 'job' && Number.isSafeInteger(mainJob) && mainJob > 0) {
+        ids.push(mainJob);
+    }
+    for (const extra of tree?.data?.extraScripts || []) {
+        const extraJob = Number(extra?.jobId);
+        if (extra?.scriptType === 'job' && Number.isSafeInteger(extraJob) && extraJob > 0) {
+            ids.push(extraJob);
+        }
+    }
+    return ids;
+}
 
-/**
- * Speichert (`POST`) oder aktualisiert (`PUT`) den aktuell aktiven VisualModel-Baum
- * nach Nutzerbestätigung als nicht ausführbaren Entwurf in SmartData/PostgreSQL,
- * synchronisiert den lokalen Baumzustand und aktualisiert die zugehörigen UI-Ansichten.
- *
- * @param {'POST'|'PUT'} method - HTTP-Speichermethode (`POST` für Neuanlage, `PUT` für Update).
- * @returns {Promise<void>} Löst auf, sobald der Speichervorgang und das UI-Update abgeschlossen sind.
- */
+async function syncJobChainEdges(chainId, jobIds) {
+    const existing = await listPipelineEdges(chainId);
+    for (const edge of existing) {
+        if (edge?.id != null) {
+            await deleteEdgeRecord(edge.id);
+        }
+    }
+    for (let i = 0; i < jobIds.length - 1; i++) {
+        await createEdgeRecord({
+            chainid: chainId,
+            pre_job_id: jobIds[i],
+            post_job_id: jobIds[i + 1],
+            active: true,
+            onerror: 'skip'
+        });
+    }
+}
+
 export async function persistVisualTree(method) {
-    // Parallele Speichervorgänge blockieren
     if (editor.visualPersistenceBusy) return;
 
     const status = editor.$('visualDbStatus');
@@ -74,59 +96,85 @@ export async function persistVisualTree(method) {
     try {
         if (!tree) throw new Error('Kein VisualModel-Baum ausgewählt.');
 
-        const name = editor.$('visualDbName')?.value?.trim() || '';
-        const definition = buildVisualDefinition(tree, editor.ownScripts || []);
+        const name = editor.$('visualDbName')?.value?.trim() || tree.name || '';
+        if (!name) throw new Error('Bitte einen Namen für die Pipeline eingeben.');
 
-        // Ein Update setzt einen bereits in der Datenbank angelegten Entwurf voraus
         if (method === 'PUT' && !tree.storedVisualId) {
             throw new Error('Dieser Baum wurde noch nicht gespeichert. Bitte zuerst POST verwenden.');
         }
 
-        const verb = method === 'PUT' ? `VisualModel-Datenbank-ID ${tree.storedVisualId} aktualisieren?`
-            : 'VisualModel-Entwurf neu in PostgreSQL speichern?';
+        const jobIds = collectConfiguredJobIds(tree);
+        const verb = method === 'PUT'
+            ? `Pipeline "${name}" (SWAC-ID ${tree.storedVisualId}) aktualisieren?`
+            : `Pipeline "${name}" in PostgreSQL speichern?`;
+        const backendHint = jobIds.length > 0
+            ? `\nVerknüpfte Jobs (${jobIds.join(' → ')}) werden automatisch in datajobs_pipelines${jobIds.length > 1 ? ' & datajobs_edges' : ''} gespeichert.`
+            : '\nKein Backend-Job gewählt – wird als reiner SWAC-Entwurf gespeichert.';
 
-        // Extra-Hinweis einblenden, falls eigene Skripte im Entwurf enthalten sind
-        const containsScripts = definition.visualModel.ownScripts.length > 0;
-        const warning = containsScripts
-            ? '\nEigener Python-Code wird als ENTWURF mitgespeichert (nicht bereitgestellt oder ausgeführt).'
-            : '';
+        if (!window.confirm(`${verb}${backendHint}`)) return;
 
-        if (!window.confirm(`${verb}\nQuelle/Filter/Konsolidierung/Skript/Ziel werden als NICHT AUSFÜHRBARER Entwurf gespeichert.${warning}\nBitte keine Geheimnisse in den Parametern ablegen.`)) return;
-
-        // Speichersperre aktivieren und beide Aktionsbuttons während des Requests deaktivieren
         editor.visualPersistenceBusy = true;
         for (const id of ['visualDbCreate', 'visualDbUpdate']) {
             const button = editor.$(id);
             if (button) button.disabled = true;
         }
 
-        if (status) status.textContent = 'SWAC-Entwurf wird in SmartData gespeichert und per GET geprüft...';
+        if (status) status.textContent = 'Pipeline wird in SmartData gespeichert...';
 
-        // Baseline mitschicken, damit beim Speichern ggf. Konflikte/Änderungen erkannt werden können
+        let backendPipelineId = method === 'PUT' ? (Number(tree.backendPipelineId) || null) : null;
+        let backendNote = '';
+
+        if (jobIds.length > 0) {
+            const startJobId = jobIds[0];
+            if (!backendPipelineId) {
+                const { pipeline } = await registerJobPipelineFromVisual({
+                    name,
+                    desc: tree.data.description || null,
+                    startjob_id: startJobId
+                });
+                backendPipelineId = Number(pipeline.id);
+                if (jobIds.length > 1) {
+                    await syncJobChainEdges(backendPipelineId, jobIds);
+                }
+                backendNote = ` + Backend-Pipeline ID ${backendPipelineId}`;
+            } else {
+                await updatePipelineRecord(backendPipelineId, {
+                    name,
+                    desc: tree.data.description || null,
+                    startjob_id: startJobId
+                });
+                await syncJobChainEdges(backendPipelineId, jobIds);
+                backendNote = ` + Backend-Pipeline ID ${backendPipelineId} aktualisiert`;
+            }
+        } else {
+            backendNote = ' (ohne Backend-Job)';
+        }
+
+        const definition = buildVisualDefinition(tree, editor.ownScripts || [], { backendPipelineId });
         const saved = await persistVisualRecord({
-            method, name, definition,
+            method,
+            name,
+            definition,
             id: tree.storedVisualId,
             baseline: tree.storedVisualBaseline
         });
 
-        // Lokalen Baum und Baseline mit dem bestätigten Speicherstand abgleichen
         tree.name = saved.name;
         tree.storedVisualId = Number(saved.id);
-        tree.storedVisualBaseline = {name: saved.name, definition: saved.definition};
-        tree.isDraft = true; // Gespeicherter Entwurf, KEINE ausführbare Pipeline.
+        tree.backendPipelineId = backendPipelineId;
+        tree.storedVisualBaseline = { name: saved.name, definition: saved.definition };
+        tree.isDraft = true;
 
-        // Graph, Dropdown-Liste und Persistenz-UI auf den aktuellen Stand bringen
         editor.renderFlow();
-        await editor.refreshStoredPipelines();
-        const select = editor.$('storedPipelineSelect');
-        if (select) select.value = String(saved.id);
+        await editor.refreshStoredPipelines(`draft:${saved.id}`);
         syncVisualPersistenceUi();
 
-        if (status) status.textContent = `Erfolgreich per GET geprüft: VisualModel-Entwurf ID ${saved.id}. Kein Job ausgeführt.`;
+        if (status) {
+            status.textContent = `Gespeichert: SWAC-ID ${saved.id}${backendNote}.`;
+        }
     } catch (error) {
         if (status) status.textContent = `Speichern fehlgeschlagen: ${error.message}`;
     } finally {
-        // Sperre in jedem Fall lösen und Buttons passend zum aktuellen DB-Status setzen
         editor.visualPersistenceBusy = false;
         const button = editor.$('visualDbCreate');
         if (button) button.disabled = false;
@@ -135,60 +183,64 @@ export async function persistVisualTree(method) {
     }
 }
 
-
-/**
- * Lädt einen gespeicherten VisualModel-Entwurf (oder nutzt einen bereits
- * vorab geladenen Datensatz), prüft auf Namenskonflikte bei eigenen Skripten
- * und legt ihn als nicht ausführbaren Baum im Editor an.
- *
- * @param {object|null} [preloaded=null] - Optional bereits geladener Pipeline-Datensatz.
- * @returns {Promise<void>} Löst auf, sobald Laden, Konfliktprüfung und Aktivierung abgeschlossen sind.
- */
 export async function loadStoredVisualTree(preloaded = null) {
     const select = editor.$('storedPipelineSelect');
     const status = editor.$('storedPipelineStatus');
+    const opt = select?.selectedOptions?.[0];
 
     try {
-        // Ohne vorab geladenen Datensatz muss eine Auswahl im Dropdown vorliegen
-        if (!preloaded && !select?.value) throw new Error('Bitte eine gespeicherte Pipeline auswählen.');
+        const rawDraftId = preloaded?.id ?? opt?.dataset?.draftId ?? String(select?.value || '').replace(/^draft:/, '');
+        if (!rawDraftId) throw new Error('Bitte eine gespeicherte Pipeline auswählen.');
 
-        const record = preloaded || await getStoredPipeline(select.value);
+        const record = preloaded || await getVisualDraftRecord(rawDraftId);
         const parsed = readVisualDefinition(record.definition);
 
-        // Ein lokales eigenes Skript niemals stillschweigend durch abweichenden Code ersetzen
         for (const incoming of parsed.ownScripts) {
             const existing = (editor.ownScripts || []).find(s => s.name === incoming.name);
-            if (existing && (existing.name !== incoming.name || existing.code !== incoming.code ||
+            if (existing && (existing.code !== incoming.code ||
                 String(existing.description || '') !== String(incoming.description || '') ||
                 String(existing.parameter || '') !== String(incoming.parameter || ''))) {
                 throw new Error(`Eigenes Skript '${incoming.name}' existiert lokal mit anderem Code. Bitte zuerst einen Namenskonflikt lösen.`);
             }
         }
 
-        // Nachfragen, falls derselbe DB-Entwurf bereits als Baum geöffnet ist
-        const alreadyOpen = (editor.pipelineTrees || []).find(t => t.storedVisualId === Number(record.id));
-        if (alreadyOpen && !window.confirm(`VisualModel ID ${record.id} ist bereits lokal geöffnet. Nochmals als eigenen Baum laden?`)) return;
-
-        // Falls aktiv, zuerst die Backend-Pipeline-Ansicht schließen
         editor.closeBackendPipelineView();
 
-        // Neuen Entwurfsbaum mit Baseline für spätere PUT-Vergleiche aufbauen
-        const tree = {
-            id: editor.nextTreeId++, name: String(record.name || `VisualModel ${record.id}`),
-            data: parsed.data, isDraft: true,
-            storedVisualId: Number(record.id),
-            storedVisualBaseline: {name: record.name, definition: record.definition}
-        };
+        const alreadyOpen = (editor.pipelineTrees || []).find(t => t.storedVisualId === Number(record.id));
+        if (alreadyOpen) {
+            alreadyOpen.name = String(record.name || alreadyOpen.name);
+            alreadyOpen.data = parsed.data;
+            alreadyOpen.backendPipelineId = parsed.backendPipelineId;
+            alreadyOpen.storedVisualBaseline = { name: record.name, definition: record.definition };
+            editor.activateTree(alreadyOpen.id, 'source');
+        } else {
+            const tree = {
+                id: editor.nextTreeId++,
+                name: String(record.name || `VisualModel ${record.id}`),
+                data: parsed.data,
+                isDraft: true,
+                storedVisualId: Number(record.id),
+                backendPipelineId: parsed.backendPipelineId,
+                storedVisualBaseline: { name: record.name, definition: record.definition }
+            };
 
-        // Nur noch nicht vorhandene Skripte übernehmen (identische Duplikate überspringen)
-        for (const script of parsed.ownScripts) {
-            if (!(editor.ownScripts || []).some(s => s.name === script.name)) editor.ownScripts.push(script);
+            for (const script of parsed.ownScripts) {
+                if (!(editor.ownScripts || []).some(s => s.name === script.name)) {
+                    editor.ownScripts.push(script);
+                }
+            }
+
+            editor.pipelineTrees.push(tree);
+            editor.activateTree(tree.id, 'source');
         }
 
-        editor.pipelineTrees.push(tree);
-        editor.activateTree(tree.id, 'source');
+        const backendText = parsed.backendPipelineId
+            ? ` (ausführbar über Backend-ID ${parsed.backendPipelineId})`
+            : ' (nur SWAC-Entwurf, kein Backend-Job verknüpft)';
 
-        if (status) status.textContent = `SWAC-VisualModel ID ${record.id} geladen: alle fünf Bausteine als Entwurf, nicht ausführbar.`;
+        if (status) {
+            status.textContent = `SWAC-Pipeline "${record.name}" geladen${backendText}.`;
+        }
     } catch (error) {
         if (status) status.textContent = `VisualModel-Laden fehlgeschlagen: ${error.message}`;
     }

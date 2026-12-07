@@ -71,7 +71,7 @@ export function showSelectedScriptMetadata() {
     if (!scriptSelect) return;
 
     const scriptName = scriptSelect.value;
-    const selected = typeof findScript === 'function' ? findScript(scriptName) : null;
+    const selected = findScript(scriptName);
 
     const descField = editor.$('fieldDescription');
     if (descField) {

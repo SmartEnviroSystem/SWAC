@@ -79,8 +79,6 @@
 .pm-tree-list { display:grid; gap:9px; }
 .pm-tree-entry[aria-current="true"] { background:#e7f3ff;border-color:#2279b7;box-shadow:inset 3px 0 #2279b7; }
 
-.pm-tree-list { display:grid; gap:9px; }
-
 .pm-tree-row {
     display: flex;
     flex-direction: column;

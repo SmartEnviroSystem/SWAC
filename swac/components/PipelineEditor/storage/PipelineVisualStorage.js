@@ -1,13 +1,12 @@
 /**
- * SWAC VisualModel persistence via SmartData generic records.
- * These are intentionally NON-EXECUTABLE drafts, not SmartDataJobs graphs.
- * The five SWAC blocks (including Filter/Konsolidierung) are stored without
- * claiming SmartDataJobs executes unsupported semantics.
+ * SWAC VisualModel persistence via SmartData generic records (`datapipelines` under `storage=smartmonitoring`)
+ * combined with automatic registration of executable job pipelines in `datajobs_pipelines` + `datajobs_edges`.
  */
-import { getStoredPipeline } from '../backend/PipelineStorageClient.js';
+import { CONFIG } from '../config/PipelineConfig.js';
+import { createPipelineRecord, listPipelineEdges } from '../backend/PipelineStorageClient.js';
 
-const COLLECTION = '/SmartData/smartdata/records/datapipelines';
-const STORAGE = '?storage=smartmonitoring';
+const COLLECTION = `${CONFIG.endpoints.records}/${CONFIG.endpoints.draftPipelines}`;
+const STORAGE = `?storage=${CONFIG.storage}`;
 export const VISUAL_SCHEMA = 'swac-visual-draft-1';
 const MAX_DEFINITION_SIZE = 900000;
 const clone = v => JSON.parse(JSON.stringify(v));
@@ -23,42 +22,44 @@ function canonical(value) {
         .map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
     return JSON.stringify(value);
 }
-// SmartData omits a null jobId in its GET response. For the SWAC draft,
-// an absent jobId and jobId:null both mean no configured Job. Normalize
-// this specific optional field for equality checks only; keep all other
-// fields strict so an unexpected server-side change is still detected.
+
 function comparableRecord(value) {
     const out = clone(value);
     const data = out?.definition?.visualModel?.data;
     if (plain(data) && data.jobId === null) delete data.jobId;
+    if (plain(out?.definition) && out.definition.backend_pipeline_id == null) {
+        delete out.definition.backend_pipeline_id;
+    }
     return out;
 }
+
 function recordsEqual(first, second) {
     return canonical(comparableRecord(first)) === canonical(comparableRecord(second));
 }
+
 function redact(value) {
     if (Array.isArray(value)) return value.map(redact);
     if (!plain(value)) return value;
     const result = {};
-    for (const [k,v] of Object.entries(value)) {
+    for (const [k, v] of Object.entries(value)) {
         if (!SENSITIVE_KEY.test(k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype') {
             Object.defineProperty(result, k, { value: redact(v), enumerable: true, writable: true, configurable: true });
         }
     }
     return result;
 }
+
 function safeData(data) {
     if (!plain(data)) throw new Error('SWAC-Pipeline-Daten fehlen.');
     const copy = {};
     for (const key of DATA_FIELDS) {
         if (Object.prototype.hasOwnProperty.call(data, key)) copy[key] = clone(data[key]);
     }
-    // Keep the Action choice and harmless parameters, but never store login secrets.
     if (plain(data.pipelineExecutionDrafts)) {
         const drafts = {};
         for (const [key, draft] of Object.entries(data.pipelineExecutionDrafts)) {
             if (/^(?:source|script|target):\d+$/.test(key) && plain(draft) && typeof draft.action === 'string') {
-                drafts[key] = {action: draft.action, params: redact(draft.params || {})};
+                drafts[key] = { action: draft.action, params: redact(draft.params || {}) };
             }
         }
         copy.pipelineExecutionDrafts = drafts;
@@ -70,7 +71,7 @@ export function isVisualDraft(definition) {
     return plain(definition) && definition.schema_version === VISUAL_SCHEMA;
 }
 
-export function buildVisualDefinition(tree, ownScripts = []) {
+export function buildVisualDefinition(tree, ownScripts = [], { backendPipelineId = null } = {}) {
     if (!tree || !plain(tree.data)) throw new Error('Kein aktiver VisualModel-Baum.');
     const data = safeData(tree.data);
     const wanted = [data, ...(Array.isArray(data.extraScripts) ? data.extraScripts : [])]
@@ -84,13 +85,18 @@ export function buildVisualDefinition(tree, ownScripts = []) {
             throw new Error(`Eigenes Skript '${name}' fehlt lokal. Bitte zuerst im Skript-Editor übernehmen.`);
         }
         if (found.code.length > 102400) throw new Error(`Skript ${name} ist größer als 100 KB.`);
-        scripts.push({name, code: found.code, description: String(found.description || ''), parameter: String(found.parameter || '')});
+        scripts.push({ name, code: found.code, description: String(found.description || ''), parameter: String(found.parameter || '') });
     }
+    const resolvedBackendId = backendPipelineId ?? tree.backendPipelineId ?? null;
+    const numericBackendId = Number(resolvedBackendId);
+    const hasValidBackendId = Number.isSafeInteger(numericBackendId) && numericBackendId > 0;
+
     const definition = {
         schema_version: VISUAL_SCHEMA,
         kind: 'visual-model-draft',
-        executable: false,
-        visualModel: {data, ownScripts: scripts}
+        executable: hasValidBackendId,
+        ...(hasValidBackendId ? { backend_pipeline_id: numericBackendId } : {}),
+        visualModel: { data, ownScripts: scripts }
     };
     if (JSON.stringify(definition).length > MAX_DEFINITION_SIZE) {
         throw new Error('VisualModel-Entwurf ist zu groß für die Datenbank.');
@@ -111,36 +117,55 @@ export function readVisualDefinition(definition) {
         }
         return clone(script);
     });
-    return {data: safeData(data), ownScripts: scripts};
+    const rawBackendId = Number(definition.backend_pipeline_id);
+    const backendPipelineId = Number.isSafeInteger(rawBackendId) && rawBackendId > 0 ? rawBackendId : null;
+    return { data: safeData(data), ownScripts: scripts, backendPipelineId };
 }
 
-export async function persistVisualRecord({method, name, definition, id, baseline, fetchImpl = fetch}) {
+export async function getVisualDraftRecord(id, fetchImpl = fetch) {
+    const n = Number(id);
+    if (!Number.isSafeInteger(n) || n <= 0) throw new Error('Invalid draft ID');
+    const response = await fetchImpl(`${COLLECTION}/${n}${STORAGE}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin'
+    });
+    if (!response.ok) throw new Error(`SmartData HTTP ${response.status}`);
+    const data = await response.json();
+    const records = Array.isArray(data?.records) ? data.records : [];
+    const found = records.find(item => Number(item.id) === n);
+    if (!found) throw new Error(`Entwurf ${n} nicht gefunden.`);
+    return found;
+}
+
+export async function persistVisualRecord({ method, name, definition, id, baseline, fetchImpl = fetch }) {
     if (method !== 'POST' && method !== 'PUT') throw new Error('Nur POST oder PUT erlaubt.');
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) {
         throw new Error('Pipeline-Name: 1 bis 120 Zeichen erforderlich.');
     }
-    if (!isVisualDraft(definition) || definition.executable !== false) {
-        throw new Error('Nur nicht ausführbare SWAC-Entwürfe können hier gespeichert werden.');
+    if (!isVisualDraft(definition)) {
+        throw new Error('Nur gültige SWAC-VisualModel-Definitionen können hier gespeichert werden.');
     }
     const update = method === 'PUT';
     if (update) {
         if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0 || !baseline) {
             throw new Error('Kein bereits gespeicherter VisualModel-Entwurf vorhanden.');
         }
-        const latest = await getStoredPipeline(id, fetchImpl);
+        const latest = await getVisualDraftRecord(id, fetchImpl);
         if (!isVisualDraft(latest.definition)) throw new Error('Datensatz ist inzwischen kein SWAC-Entwurf mehr.');
-        if (!recordsEqual({name: latest.name, definition: latest.definition},
-            {name: baseline.name, definition: baseline.definition})) {
+        if (!recordsEqual({ name: latest.name, definition: latest.definition },
+            { name: baseline.name, definition: baseline.definition })) {
             throw new Error('Datenbankeintrag wurde inzwischen geändert. Bitte neu laden, nicht überschreiben.');
         }
     }
     const url = `${COLLECTION}${update ? '/' + Number(id) : ''}${STORAGE}`;
     const payload = update
-        ? {id:Number(id), name:name.trim(), definition}
-        : {name:name.trim(), definition};
+        ? { id: Number(id), name: name.trim(), definition }
+        : { name: name.trim(), definition };
     const response = await fetchImpl(url, {
-        method, credentials: 'same-origin',
-        headers: {Accept:'application/json','Content-Type':'application/json'},
+        method,
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
     });
     const raw = await response.text();
@@ -149,16 +174,44 @@ export async function persistVisualRecord({method, name, definition, id, baselin
     if (!response.ok) {
         const detail = decoded?.error?.message || decoded?.message ||
             (typeof decoded === 'string' ? decoded : JSON.stringify(decoded));
-        throw new Error(`SmartData HTTP ${response.status}: ${String(detail || response.statusText).slice(0,350)}`);
+        throw new Error(`SmartData HTTP ${response.status}: ${String(detail || response.statusText).slice(0, 350)}`);
     }
     const savedId = update ? Number(id) : Number(plain(decoded) ? (decoded.id ?? decoded.createdId) : decoded);
     if (!Number.isSafeInteger(savedId) || savedId <= 0) {
         throw new Error('POST akzeptiert, aber keine gültige ID zurückgegeben. Bitte Datenbankliste aktualisieren.');
     }
-    const saved = await getStoredPipeline(savedId, fetchImpl);
-    if (!recordsEqual({name:saved.name,definition:saved.definition},
-        {name:name.trim(), definition})) {
+    const saved = await getVisualDraftRecord(savedId, fetchImpl);
+    if (!recordsEqual({ name: saved.name, definition: saved.definition },
+        { name: name.trim(), definition })) {
         throw new Error(`ID ${savedId} gespeichert, aber GET-Daten weichen ab. Bitte Datensatz prüfen.`);
     }
     return saved;
+}
+
+export async function registerJobPipelineFromVisual({
+                                                        name,
+                                                        desc = null,
+                                                        startjob_id,
+                                                        timerenabled = null,
+                                                        timerstart = null,
+                                                        timerstop = null,
+                                                        timerrepeatsecs = null,
+                                                        priority = null
+                                                    }, fetchImpl = fetch) {
+    const jobId = Number(startjob_id);
+    if (!Number.isSafeInteger(jobId) || jobId <= 0) {
+        throw new Error('Für die Registrierung in datajobs_pipelines wird eine gültige startjob_id benötigt.');
+    }
+    const pipeline = await createPipelineRecord({
+        name: String(name || 'Pipeline').trim(),
+        desc,
+        timerenabled,
+        timerstart,
+        timerstop,
+        timerrepeatsecs,
+        priority,
+        startjob_id: jobId
+    }, CONFIG.storage, fetchImpl);
+    const edges = await listPipelineEdges(pipeline.id, CONFIG.storage, fetchImpl);
+    return { pipeline, edges };
 }

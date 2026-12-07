@@ -67,7 +67,7 @@ export async function loadVisualModelClass() {
         const VisualModelClass = module.default || module.VisualModel;
 
         if (typeof VisualModelClass !== 'function') {
-            new Error('VisualModel enthält keinen gültigen Klassenexport.');
+            throw new Error('VisualModel enthält keinen gültigen Klassenexport.');
         }
 
         console.log('VisualModel erfolgreich geladen.');

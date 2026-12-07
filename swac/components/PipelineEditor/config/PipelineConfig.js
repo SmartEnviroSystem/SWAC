@@ -2,49 +2,45 @@
  * Friert ein Objekt sowie alle darin verschachtelten Objekte und Arrays
  * rekursiv ein, sodass sie nicht mehr verändert werden können.
  * Zyklische Referenzen werden über ein WeakSet abgefangen.
- *
- * @param {object} o - Das einzufrierende Objekt oder Array.
- * @param {WeakSet<object>} [seen=new WeakSet()] - Bereits besuchte Objekte (Schutz vor Endlosschleifen bei Zyklen).
- * @returns {object} Das (tief) eingefrorene Objekt.
  */
 export const deepFreeze = (o, seen = new WeakSet()) => {
-    // Primitive Werte, null und bereits besuchte Objekte direkt zurückgeben
     if (typeof o !== 'object' || o === null || seen.has(o)) {
         return o;
     }
 
-    // Aktuelles Objekt merken, um Zyklen zu erkennen
     seen.add(o);
 
-    // Alle eigenen aufzählbaren Werte (inkl. Array-Elemente) rekursiv einfrieren
     Object.values(o).forEach(v => {
         if (typeof v === 'object' && v !== null) {
             deepFreeze(v, seen);
         }
     });
 
-    // Äußeres Objekt selbst schreibschützen
     return Object.freeze(o);
 };
 
 /**
  * Zentrale, tief eingefrorene Konfiguration für das Smart-Monitoring-Modul.
- * Alle Werte sind zur Laufzeit unveränderlich, um versehentliche Mutationen zu verhindern.
  */
 export const CONFIG = deepFreeze({
     /** Standard-Storage-Name für SmartData-Abfragen. */
     storage: 'smartmonitoring',
 
-    /** API-Endpunkte und Sammlungspfade für Daten- und Pipeline-Operationen. */
+    /** API-Endpunkte und Sammlungspfade für Daten-, Pipeline- und JobExecution-Operationen. */
     endpoints: {
-        collections: '/SmartData/smartdata/storage/getCollections',     // ?name=<storage>
-        records:     '/SmartData/smartdata/records',                    // /<tabelle>?storage=<storage>
-        collection:  '/SmartData/smartdata/collection',                 // /<tabelle>?storage=<storage>
-        jobs:        'datajobs',
-        jobParams:   'datajobs_params',
-        pipelines:   'datapipelines',
-        actions:     '/SmartDataJobs/smartdatajobs/pipelineexecution/getActionsDescription',
-        jobActions:  '/SmartDataJobs/smartdatajobs/jobexecution/getActionsDescription'
+        collections:    '/SmartData/smartdata/storage/getCollections',
+        records:        '/SmartData/smartdata/records',
+        collection:     '/SmartData/smartdata/collection',
+        jobs:           'datajobs',
+        jobParams:      'datajobs_params',
+        pipelines:      'datajobs_pipelines',
+        edges:          'datajobs_edges',
+        logs:           'datajobs_log',
+        draftPipelines: 'datapipelines',
+        startPipeline:  '/SmartDataJobs/smartdatajobs/jobexecution/startPipeline',
+        stopPipeline:   '/SmartDataJobs/smartdatajobs/jobexecution/stopPipeline',
+        states:         '/SmartDataJobs/smartdatajobs/jobexecution/states',
+        jobActions:     '/SmartDataJobs/smartdatajobs/jobexecution/getActionsDescription'
     },
 
     /** Externe Bibliotheken, die dynamisch nachgeladen werden. */
@@ -71,7 +67,7 @@ export const CONFIG = deepFreeze({
         },
         consolidation: {
             matching_mode: 'intersection',
-            tolerance_seconds: 30, // Zeitfenster in Sekunden zum Abgleich von Zeitreihen
+            tolerance_seconds: 30,
             target_table: 'consolidated_timeseries'
         }
     },
@@ -81,14 +77,14 @@ export const CONFIG = deepFreeze({
         maxFilters: 20,
         maxScripts: 20,
         toleranceMin: 0,
-        toleranceMax: 86400, // Maximal 24 Stunden (86.400 s) Toleranzfenster
-        scriptMaxBytes: 100 * 1024 // 100 KB Limit für eigene Skripte
+        toleranceMax: 86400,
+        scriptMaxBytes: 100 * 1024
     },
 
     /** Reguläre Ausdrücke zur Prüfung von Bezeichnern und Dateinamen. */
     patterns: {
-        tableName: /^[A-Za-z_][A-Za-z0-9_]*$/, // SQL-/Tabellenname: Start mit Buchstabe/Unterstrich
-        scriptName: /^[A-Za-z0-9_.-]+\.py$/i // Nur Python-Dateien ohne Pfad-Sonderzeichen
+        tableName: /^[A-Za-z_][A-Za-z0-9_]*$/,
+        scriptName: /^[A-Za-z0-9_.-]+\.py$/i
     },
 
     /** Erlaubte Modi zum Zusammenführen von Zeitreihen bei der Konsolidierung. */
@@ -106,7 +102,6 @@ export const CONFIG = deepFreeze({
         }
     },
 
-    // Übergangslösung, bis der ML-Server die Skripte liefert
     predefinedScripts: [
         {
             name: 'normalize_values.py',
@@ -120,7 +115,6 @@ export const CONFIG = deepFreeze({
         }
     ],
 
-    // Welche Parameter pro Action im Formular erscheinen
     essentialParams: {
         PythonScript:     ['scriptPath', 'parameters', 'timeoutSeconds'],
         CheckNet:         ['url', 'statuscode', 'requestmethod'],
@@ -129,16 +123,6 @@ export const CONFIG = deepFreeze({
         WriteData:        ['smartdataurl', 'storage', 'collection', 'requestmethod', 'prejobfield']
     },
 
-    // Nur für den Mock, entfällt mit echtem /run
-    mockRun: {
-        source: 2000,
-        consolidation: 1000,
-        filter: 1000,
-        script: 1500,
-        target: 2000
-    },
-
-    // PipelineBackendClient
     draft: {
         schemaVersion: 'frontend-draft-2',
         fallbackOrigin: 'http://localhost:8080',
@@ -147,13 +131,5 @@ export const CONFIG = deepFreeze({
     }
 });
 
-/**
- * Baut eine URL mit optionalem Tabellenpfad und verpflichtendem `storage`-Query-Parameter.
- *
- * @param {string} path - Basis-Endpunktpfad.
- * @param {string} [table] - Optionaler Tabellen- oder Collection-Name.
- * @param {string} [storage=CONFIG.storage] - Name des Ziel-Storages.
- * @returns {string} URL-codierter Zielpfad mit `?storage=...`.
- */
 export const url = (path, table, storage = CONFIG.storage) =>
     `${path}${table ? '/' + encodeURIComponent(table) : ''}?storage=${encodeURIComponent(storage)}`;
