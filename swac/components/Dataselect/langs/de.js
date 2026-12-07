@@ -11,7 +11,8 @@ var Dataselect_de = {
     unit_year: 'Jahr',
     prev: 'Zurück',
     next: 'Weiter',
-    info_unit: 'Wählt einen ganzen Tag, Monat oder ein ganzes Jahr. Die Pfeile blättern um diese Einheit weiter, die Anzeige lädt dabei sofort neu. Bei „Frei“ blättern sie um die Länge des Zeitraums.',
+    info_unit: 'Wählt einen ganzen Tag, Monat oder ein ganzes Jahr, das Feld zeigt den gerade gewählten. Die Pfeile blättern einen Schritt zurück oder weiter, die Anzeige lädt dabei sofort neu. Bei „Frei“ blättern sie um die Länge des Zeitraums.',
+    info_unit_paging: 'Zeigt, welcher Tag, welcher Monat oder welches Jahr angezeigt wird. Die Pfeile blättern einen Schritt zurück oder weiter, die Anzeige lädt dabei sofort neu. Über die Auswahl wechselt die Ansicht zwischen Tag, Monat und Jahr.',
     periodinvalid: 'Der Beginn muss vor dem Ende liegen.',
     info_from: 'Beginn des Zeitraums. Vorbelegt sind die letzten 30 Tage.',
     info_to: 'Ende des Zeitraums. Lange Zeiträume dauern länger, weil alle Messwerte geladen werden.',
@@ -25,6 +26,7 @@ var Dataselect_de = {
     noattributes: 'Keine passenden Messwerte',
     structureerror: 'Die Datenstruktur konnte nicht geladen werden.',
     info_set: 'Das Gerät, dessen Daten verwendet werden. Angeboten werden alle Einträge der Datenquelle, für die eine Datentabelle hinterlegt ist.',
+    info_set_multiple: 'Die Geräte, deren Daten verwendet werden. Mehrere können ausgewählt werden. Angeboten werden alle Einträge der Datenquelle, für die eine Datentabelle hinterlegt ist.',
     info_attribute: 'Die Spalte der Datentabelle, die verwendet wird. Die Liste wird beim Wechsel des Geräts aus der Datenquelle geladen.',
     info_timeattr: 'Die Spalte mit dem Zeitstempel jeder Messung. Diese Auswahl erscheint nur, wenn die Datentabelle die übliche Zeitspalte (meist ts) nicht hat.'
 };

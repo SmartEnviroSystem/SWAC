@@ -43,6 +43,17 @@ function addUnits(date, unit, count) {
 }
 
 /**
+ * Names the day, month or year the date is in, e.g. November 2026.
+ */
+function unitText(date, unit) {
+    if (unit === 'day')
+        return date.toLocaleDateString(undefined, {weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'});
+    if (unit === 'month')
+        return date.toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
+    return String(date.getFullYear());
+}
+
+/**
  * Selects a dataset (e.g. a device) and an attribute of the collection that
  * dataset references (e.g. a measured value).
  *
@@ -58,13 +69,13 @@ export default class Dataselect extends View {
     constructor(options = {}) {
         super(options);
         this.name = 'Dataselect';
-        this.desc.text = 'Selects a dataset (e.g. a device) and an attribute of the collection the dataset references (e.g. a measured value). The attributes are loaded from the data source whenever the selected dataset changes.';
+        this.desc.text = 'Selects a dataset (e.g. a device) and an attribute of the collection the dataset references (e.g. a measured value). The attributes are loaded from the data source whenever the selected dataset changes. Optionally also a period, with from and till or by paging through days, months or years.';
         this.desc.developers = 'WebEng 2026/2027 Thema 3 (HSBI)';
         this.desc.license = 'GNU Lesser General Public License';
 
         this.desc.templates[0] = {
             name: 'dataselect',
-            desc: 'Selectboxes for dataset, attribute and time attribute in one row. The visible fields share the width the page gives the component.'
+            desc: 'Selectboxes for dataset, attribute and time attribute, the period inputs and the unit with arrows in one row. The visible fields share the width the page gives the component.'
         };
         this.desc.reqPerTpl[0] = {
             selc: '.swac_dataselect_set',
@@ -96,7 +107,23 @@ export default class Dataselect extends View {
         };
         this.desc.optPerTpl[5] = {
             selc: '.swac_dataselect_periodarea',
-            desc: 'Areas around the period inputs, shown when showPeriod is true.'
+            desc: 'Areas around the period inputs and the unit, shown when showPeriod is true. Without showPeriodInputs only the one with class swac_dataselect_unitarea is shown.'
+        };
+        this.desc.optPerTpl[6] = {
+            selc: '.swac_dataselect_unitarea',
+            desc: 'Area around the unit selection and the arrows, hidden when periodUnits is empty.'
+        };
+        this.desc.optPerTpl[7] = {
+            selc: '.swac_dataselect_unit',
+            desc: 'Select element for the unit (free, day, month, year). Its options name the selected day, month or year, e.g. "Month: November 2026".'
+        };
+        this.desc.optPerTpl[8] = {
+            selc: '.swac_dataselect_prev',
+            desc: 'Button moving the period one unit back.'
+        };
+        this.desc.optPerTpl[9] = {
+            selc: '.swac_dataselect_next',
+            desc: 'Button moving the period one unit forward.'
         };
         this.desc.reqPerSet[0] = {
             name: 'id',
@@ -150,7 +177,7 @@ export default class Dataselect extends View {
             this.options.attributeRequired = false;
         this.desc.opts[6] = {
             name: 'showPeriod',
-            desc: 'If true the user also selects a period (from and till, preset to the last ' + DEFAULT_PERIOD_DAYS + ' days). Both are required and from has to be before till.'
+            desc: 'If true the user also selects a period: from and till (preset to the last ' + DEFAULT_PERIOD_DAYS + ' days or to periodUnit) and next to it the unit with arrows (see periodUnits, showPeriodInputs). Both are required and from has to be before till.'
         };
         if (typeof options.showPeriod === 'undefined')
             this.options.showPeriod = false;
@@ -174,10 +201,26 @@ export default class Dataselect extends View {
             this.options.periodUnits = ['day', 'month', 'year'];
         this.desc.opts[10] = {
             name: 'periodUnit',
-            desc: 'Unit preset when the URL holds no period, e.g. year for the current year. null (default) presets the last ' + DEFAULT_PERIOD_DAYS + ' days.'
+            desc: 'Unit preset when the URL holds no period, e.g. year for the current year. null (default) presets the last ' + DEFAULT_PERIOD_DAYS + ' days.',
+            type: 'String',
+            example: 'year'
         };
         if (typeof options.periodUnit === 'undefined')
             this.options.periodUnit = null;
+        this.desc.opts[11] = {
+            name: 'showPeriodInputs',
+            desc: 'If false the inputs for from and till are hidden and the period is only chosen with the unit and the arrows. Without periodUnit the current month is preset.'
+        };
+        if (typeof options.showPeriodInputs === 'undefined')
+            this.options.showPeriodInputs = true;
+        this.desc.opts[12] = {
+            name: 'attributeInfo',
+            desc: 'Translation key of the info text of the attribute selection, for pages that give the attribute a special meaning. Without translation the value is shown as text. null (default) uses the general text.',
+            type: 'String',
+            example: 'data_availability_info_attribute'
+        };
+        if (typeof options.attributeInfo === 'undefined')
+            this.options.attributeInfo = null;
 
         this.desc.funcs[0] = {
             name: 'getSelection',
@@ -245,6 +288,11 @@ export default class Dataselect extends View {
             if (attrArea && !this.options.showAttribute)
                 attrArea.hidden = true;
             this.showTimeArea(false);
+            // The info texts follow the use: several devices, or an attribute with a special meaning on the page
+            if (this.options.multiple)
+                this.setInfo(this.setSelect.parentElement.querySelector('[uk-tooltip]'), 'Dataselect.info_set_multiple', 'The devices whose data is used, several can be selected.');
+            if (attrArea && this.options.attributeInfo)
+                this.setInfo(attrArea.querySelector('[uk-tooltip]'), this.options.attributeInfo, this.options.attributeInfo);
 
             // Transfer required attribute from SWA-Statement to the dataset selection (allows browser check of required inputs)
             if (this.requestor.hasAttribute('required'))
@@ -356,8 +404,11 @@ export default class Dataselect extends View {
      * Shows the period inputs, presets the last days and registers the checks.
      */
     initPeriod() {
-        for (let curArea of this.requestor.querySelectorAll('.swac_dataselect_periodarea'))
-            curArea.hidden = false;
+        for (let curArea of this.requestor.querySelectorAll('.swac_dataselect_periodarea')) {
+            // Without inputs only the unit with the arrows is shown
+            if (this.options.showPeriodInputs || curArea.classList.contains('swac_dataselect_unitarea'))
+                curArea.hidden = false;
+        }
         let to = new Date();
         let from = new Date(to.getTime() - DEFAULT_PERIOD_DAYS * 24 * 60 * 60 * 1000);
         // defaultValue is what a form reset restores
@@ -392,12 +443,22 @@ export default class Dataselect extends View {
             this.unitSelect = null;
             return;
         }
-        for (let option of [...this.unitSelect.options]) {
-            if (option.value && !this.options.periodUnits.includes(option.value))
-                option.remove();
+        // Without inputs there is no free period, the info describes paging only
+        let info = area.querySelector('[uk-tooltip]');
+        if (info && !this.options.showPeriodInputs) {
+            info.setAttribute('swac_lang_id_uk-tooltip', 'Dataselect.info_unit_paging');
+            info.setAttribute('uk-tooltip', this.getText('info_unit_paging', 'Shows which day, month or year is displayed.'));
         }
-        if (this.options.periodUnit)
-            this.setPeriod(new Date(), this.options.periodUnit, false);
+        for (let option of [...this.unitSelect.options]) {
+            // A free period needs the inputs
+            if ((option.value && !this.options.periodUnits.includes(option.value)) || (!option.value && !this.options.showPeriodInputs))
+                option.remove();
+            // The texts are set by updateUnitTexts(), the translation would overwrite them
+            else if (option.value)
+                option.removeAttribute('swac_lang');
+        }
+        if (this.presetUnit())
+            this.setPeriod(new Date(), this.presetUnit(), false);
         this.unitSelect.addEventListener('change', () => {
             if (this.unitSelect.value)
                 this.setPeriod(new Date(this.fromInput.value), this.unitSelect.value);
@@ -447,12 +508,36 @@ export default class Dataselect extends View {
     }
 
     /**
+     * @returns {String} Unit preset when the URL holds no period, null for the last days
+     */
+    presetUnit() {
+        if (this.options.periodUnit || this.options.showPeriodInputs)
+            return this.options.periodUnit;
+        return this.options.periodUnits.includes('month') ? 'month' : this.options.periodUnits[0];
+    }
+
+    /**
      * Shows the unit the period exactly matches, free otherwise.
      */
     showUnit() {
         if (!this.unitSelect)
             return;
         this.unitSelect.value = this.detectUnit() || '';
+        this.updateUnitTexts();
+    }
+
+    /**
+     * Shows in the unit selection which day, month or year each unit selects,
+     * e.g. "Month: November 2026", so the current position stays visible.
+     */
+    updateUnitTexts() {
+        let from = new Date(this.fromInput.value);
+        for (let option of this.unitSelect.options) {
+            if (!option.value)
+                continue;
+            let name = this.getText('unit_' + option.value, option.value);
+            option.textContent = isNaN(from) ? name : name + ': ' + unitText(from, option.value);
+        }
     }
 
     /**
@@ -496,6 +581,20 @@ export default class Dataselect extends View {
     getText(key, fallback) {
         let dict = SWAC.lang.dict.Dataselect;
         return (dict && dict[key]) || fallback;
+    }
+
+    /**
+     * Replaces the info text of an icon. The key is kept, so a later change of the language translates it.
+     *
+     * @param {DOMElement} icon Element with uk-tooltip
+     * @param {String} key Translation key, e.g. Dataselect.info_set_multiple or a key of the page
+     * @param {String} fallback Text if the key is not translated
+     */
+    setInfo(icon, key, fallback) {
+        if (!icon)
+            return;
+        icon.setAttribute('swac_lang_id_uk-tooltip', key);
+        icon.setAttribute('uk-tooltip', SWAC.lang.getTranslationForId(key) || fallback);
     }
 
     /**
@@ -549,6 +648,9 @@ export default class Dataselect extends View {
             }
             this.checkPeriod();
             this.showUnit();
+            // Without inputs only whole units can be selected
+            if (!this.options.showPeriodInputs && this.unitSelect && !this.detectUnit())
+                this.setPeriod(new Date(this.fromInput.value), this.presetUnit(), false);
         }
         let ids = (params.get(this.options.urlParam) || '').split(',').filter(id => this.sets.has(id));
         if (!this.options.multiple)

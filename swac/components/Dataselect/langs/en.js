@@ -11,7 +11,8 @@ var Dataselect_en = {
     unit_year: 'Year',
     prev: 'Back',
     next: 'Forward',
-    info_unit: 'Selects a whole day, month or year. The arrows move the period by this unit and the view loads at once. With free they move it by its own length.',
+    info_unit: 'Selects a whole day, month or year, the field shows the selected one. The arrows move one step back or forward and the view loads at once. With free they move the period by its own length.',
+    info_unit_paging: 'Shows which day, month or year is displayed. The arrows move one step back or forward and the view loads at once. The selection switches between day, month and year.',
     periodinvalid: 'The start must be before the end.',
     info_from: 'Start of the period. Defaults to the last 30 days.',
     info_to: 'End of the period. Long periods take longer because all values are loaded.',
@@ -25,6 +26,7 @@ var Dataselect_en = {
     noattributes: 'No matching values',
     structureerror: 'The data structure could not be loaded.',
     info_set: 'The device whose data is used. All entries of the data source that reference a data table are offered.',
+    info_set_multiple: 'The devices whose data is used, several can be selected. All entries of the data source that reference a data table are offered.',
     info_attribute: 'The column of the data table that is used. The list is loaded from the data source when the device changes.',
     info_timeattr: 'The column holding the timestamp of each measurement. This selection only appears when the data table lacks the usual time column (usually ts).'
 };

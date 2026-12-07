@@ -5,7 +5,7 @@ export default class Heatmap extends Present {
 
     constructor(options = {}) {
         let heatmapOptions = Object.assign({mode: 'numbers', categories: {}, rowLabelAttribute: 'name',
-            renderPageSize: 50, lazyLoadMode: 'end'}, options);
+            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false}, options);
         // Present's component-specific plugins are not located in Heatmap/plugins.
         if (!heatmapOptions.plugins)
             heatmapOptions.plugins = new Map();
@@ -47,13 +47,17 @@ export default class Heatmap extends Present {
         };
         this.desc.opts[4] = {
             name: 'categories',
-            desc: 'Category keys mapped to {label, color, icon?}. Null means normal (styled by the key normal, if given), an absent value means no data.'
+            desc: 'Category keys mapped to {label, color, icon?}. Without icon the tile only shows the colour. Null means normal (styled by the key normal, if given), an absent value means no data.'
         };
         this.desc.opts[5] = {
             name: 'rowLabelAttribute',
             desc: 'Category row heading attribute. Defaults to name.'
         };
-        this.desc.events.push({name: 'heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
+        this.desc.opts[6] = {
+            name: 'fillWidth',
+            desc: 'If true the category columns share the whole width, but get not narrower than the compact tiles (then the grid scrolls). Default false.'
+        };
+        this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
         
     }
 
@@ -262,6 +266,8 @@ export default class Heatmap extends Present {
                 header.append(th);
             }
             this.categoryColumns = columns;
+            table.classList.toggle('heatmap-fill', this.options.fillWidth);
+            table.style.minWidth = this.options.fillWidth ? 'calc(14rem + ' + (columns.length * 1.95) + 'rem)' : '';
         }
         for (const row of changed ? rows : this.dirtyRows) {
             const set = row.swac_dataset;
@@ -287,9 +293,10 @@ export default class Heatmap extends Present {
                 mark.className = 'heatmap-status';
                 // The tile is filled with the category colour, the icon gets its contrast colour
                 mark.style.color = Colorcalculations.calculateContrastColor(status.color);
+                // A category without icon only shows its colour, unknown values show their name
                 if (status.icon)
                     mark.setAttribute('uk-icon', status.icon);
-                else if (set[key] !== null)
+                else if (set[key] !== null && !Object.hasOwn(this.options.categories, set[key]))
                     mark.textContent = status.label;
                 button.replaceChildren(mark);
             });
@@ -317,14 +324,8 @@ export default class Heatmap extends Present {
             const swatch = document.createElement('span');
             swatch.className = 'heatmap-swatch';
             swatch.style.backgroundColor = status.color;
-            entry.append(swatch);
-            if (status.icon) {
-                const icon = document.createElement('span');
-                icon.setAttribute('uk-icon', status.icon);
-                icon.setAttribute('aria-hidden', 'true');
-                entry.append(icon);
-            }
-            entry.append(document.createTextNode(status.label));
+            // Only the colour, the icons are shown in the tiles
+            entry.append(swatch, document.createTextNode(status.label));
             legend.append(entry);
         }
     }
