@@ -5,7 +5,7 @@ export default class Heatmap extends Present {
 
     constructor(options = {}) {
         let heatmapOptions = Object.assign({mode: 'numbers', categories: {}, rowLabelAttribute: 'name',
-            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false}, options);
+            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: []}, options);
         // Present's component-specific plugins are not located in Heatmap/plugins.
         if (!heatmapOptions.plugins)
             heatmapOptions.plugins = new Map();
@@ -57,7 +57,19 @@ export default class Heatmap extends Present {
             name: 'fillWidth',
             desc: 'If true the category columns share the whole width, but get not narrower than the compact tiles (then the grid scrolls). Default false.'
         };
+        this.desc.opts[7] = {
+            name: 'rowToggle',
+            desc: 'Category mode: true or a list of set ids. These rows get an eye button at their end that hides or shows the row. Default false.',
+            type: 'Boolean|Array'
+        };
+        this.desc.opts[8] = {
+            name: 'hiddenRows',
+            desc: 'Category mode: ids of the sets whose rows are shown hidden (only the name and the eye button). The eye button updates the list.',
+            type: 'Array',
+            example: [3, 7]
+        };
         this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
+        this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_row_toggled', desc: 'Row hidden or shown with the eye button. Event detail contains set and hidden (true if the row is hidden now).'});
         
     }
 
@@ -66,6 +78,11 @@ export default class Heatmap extends Present {
             return super.init().then(() => {
                 this.renderCategoryLegend();
                 this.categoryClick = event => {
+                    const toggle = event.target.closest('.heatmap-row-toggle');
+                    if (toggle && this.requestor.contains(toggle)) {
+                        this.toggleRow(toggle.closest('tr'));
+                        return;
+                    }
                     const button = event.target.closest('.heatmap-tile');
                     if (!button || !this.requestor.contains(button))
                         return;
@@ -265,9 +282,15 @@ export default class Heatmap extends Present {
                 th.textContent = key;
                 header.append(th);
             }
+            // Column of the eye buttons
+            if (this.options.rowToggle) {
+                const th = document.createElement('th');
+                th.className = 'heatmap-toggle-col';
+                header.append(th);
+            }
             this.categoryColumns = columns;
             table.classList.toggle('heatmap-fill', this.options.fillWidth);
-            table.style.minWidth = this.options.fillWidth ? 'calc(14rem + ' + (columns.length * 1.95) + 'rem)' : '';
+            table.style.minWidth = this.options.fillWidth ? 'calc(' + (this.options.rowToggle ? 16 : 14) + 'rem + ' + (columns.length * 1.95) + 'rem)' : '';
         }
         for (const row of changed ? rows : this.dirtyRows) {
             const set = row.swac_dataset;
@@ -300,7 +323,55 @@ export default class Heatmap extends Present {
                     mark.textContent = status.label;
                 button.replaceChildren(mark);
             });
+            this.renderRowToggle(row, columns.length + 1);
         }
+    }
+
+    /**
+     * Adds the eye button at the end of the row, if the option rowToggle names the row.
+     *
+     * @param {HTMLTableRowElement} row Row of a set
+     * @param {Number} index Index of the cell after the tiles
+     */
+    renderRowToggle(row, index) {
+        const set = row.swac_dataset;
+        const toggleable = this.options.rowToggle === true
+                || (Array.isArray(this.options.rowToggle) && this.options.rowToggle.includes(set.id));
+        if (!toggleable)
+            return;
+        let toggle = row.cells[index]?.firstElementChild;
+        if (!toggle) {
+            toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'uk-icon-button heatmap-row-toggle';
+            row.insertCell().append(toggle);
+        }
+        const hidden = this.options.hiddenRows.includes(set.id);
+        row.classList.toggle('heatmap-row-hidden', hidden);
+        const lang = SWAC.lang.dict.Heatmap;
+        toggle.title = hidden ? lang.showRow : lang.hideRow;
+        toggle.setAttribute('aria-label', toggle.title + ': ' + row.cells[0].textContent);
+        toggle.setAttribute('aria-pressed', String(hidden));
+        // A new element, UIkit draws the icon of new elements
+        const icon = document.createElement('span');
+        icon.setAttribute('uk-icon', hidden ? 'eye-slash' : 'eye');
+        toggle.replaceChildren(icon);
+    }
+
+    /**
+     * Hides or shows the row and tells the page.
+     *
+     * @param {HTMLTableRowElement} row Row of a set
+     */
+    toggleRow(row) {
+        const set = row.swac_dataset;
+        const hidden = !this.options.hiddenRows.includes(set.id);
+        this.options.hiddenRows = hidden ? this.options.hiddenRows.concat([set.id])
+                : this.options.hiddenRows.filter(id => id !== set.id);
+        this.renderRowToggle(row, this.categoryColumns.length + 1);
+        this.requestor.dispatchEvent(new CustomEvent('swac_' + this.requestor.id + '_heatmap_row_toggled', {
+            bubbles: true, detail: {set, hidden}
+        }));
     }
 
     categoryStatus(value) {
