@@ -243,8 +243,10 @@ export default class Solarview extends View {
             polar: q('.sv-polar'), polarLegend: q('.sv-legend--polar'), elev: q('.sv-elev'), elevLegend: q('.sv-legend--elev'),
             radiationCard: q('.sv-card--radiation'), radiationName: q('.sv-radiation-name'), ghi: q('.sv-ghi'), ghiLegend: q('.sv-legend--ghi'),
             otherCard: q('.sv-card--other'), other: q('.sv-other'),
-            compass: q('.sv-compass-svg'), compassValue: q('.sv-compass-value'), compassSub: q('.sv-compass-sub'),
-            compassLocation: q('.sv-compass-location'), compassStart: q('.sv-compass-start'), compassNote: q('.sv-compass-note'),
+            compass: q('.sv-compass-svg'), compassTurn: q('.sv-compass-turn'), compassValue: q('.sv-compass-value'),
+            compassElevation: q('.sv-compass-elevation'), compassLocation: q('.sv-compass-location'), compassTime: q('.sv-compass-time'),
+            compassHttps: q('.sv-compass-https'), compassStart: q('.sv-compass-start'), compassStatus: q('.sv-compass-status'),
+            compassView: q('.sv-compass-view'),
             compareHead: q('.sv-compare-head'), compareBody: q('.sv-compare-body'),
             status: q('.sv-status'), calLink: q('.sv-cal-link'), tooltip: q('.sv-tooltip'), toast: q('.sv-toast')
         };
@@ -274,7 +276,10 @@ export default class Solarview extends View {
         e.prev.addEventListener('click', () => this.showDate(this.Time.addDays(this.state.date, -1)));
         e.next.addEventListener('click', () => this.showDate(this.Time.addDays(this.state.date, 1)));
         e.today.addEventListener('click', () => this.showDate(this.Time.localDate(Date.now(), this.zone())));
-        e.now.addEventListener('click', () => this.goToNow());
+        e.now.addEventListener('click', () => {
+            this.goToNow();
+            this.setCompassLive(this.compass.started);
+        });
         e.time.addEventListener('input', () => {
             this.stopPlay();
             this.setMinute(Number(e.time.value));
@@ -472,6 +477,7 @@ export default class Solarview extends View {
             return;
         }
         this.state.date = date;
+        this.setCompassLive(false);
         this.loadDay({keepClock: true});
     }
 
@@ -980,7 +986,7 @@ export default class Solarview extends View {
             return;
         this.renderKpis(pos);
         this.renderPolarSun(pos);
-        this.renderCompass(pos);
+        this.renderCompass();
         let elev = st.frames.elev;
         if (elev)
             this.renderNowLine(elev, pos ? elev.y(pos.apparentElevationDeg) : null);
@@ -1087,75 +1093,195 @@ export default class Solarview extends View {
 
     // ------------------------------------------------------------------ Kompass
 
-    // Rose zeichnen und auf den Sensor hören. iOS liefert erst nach Erlaubnis per Klick Werte (Knopf nur auf Touch-Geräten)
+    /*
+     * Kompass: zeigt zuerst die gewählte Uhrzeit am Standort der Seite. Nach „Kompass starten“ (und immer
+     * bei ?view=compass) die Sonne von jetzt, mit Erlaubnis an der eigenen Position. Die eigene Position gilt
+     * nur für den Kompass (Diagramme und Messvergleich bleiben beim Gerät) und verlässt den Browser nicht.
+     */
     initCompass() {
-        let svg = this.el.compass;
+        let svg = this.el.compass, params = new URLSearchParams(window.location.search);
+        this.compass = {only: params.get('view') === 'compass', started: false, live: false, own: null, heading: null,
+            azimuth: null, location: null, orientation: null};
         this.clear(svg);
-        this.svg('path', {d: 'M150 2L143 14H157Z', fill: 'var(--text)'}, svg);   // feste Marke: Oberkante des Handys
-        this.compassRose = this.svg('g', {}, svg);
-        this.svg('circle', {cx: 150, cy: 150, r: 132, 'class': 'sv-compass-ring'}, this.compassRose);
+        this.compass.rose = this.svg('g', {}, svg);
+        let rose = this.compass.rose;
+        this.svg('circle', {cx: 160, cy: 160, r: 110, 'class': 'sv-compass-ring'}, rose);
         for (let a = 0; a < 360; a += 15)
-            this.svg('line', {x1: 150, x2: 150, y1: 18, y2: a % 45 ? 24 : 30, transform: 'rotate(' + a + ' 150 150)', 'class': 'sv-compass-tick'}, this.compassRose);
+            this.svg('line', {x1: 160, x2: 160, y1: 50, y2: a % 45 ? 56 : 63, transform: 'rotate(' + a + ' 160 160)', 'class': 'sv-compass-tick'}, rose);
         for (let a = 0; a < 360; a += 90)
-            this.svg('text', {x: 150 + 105 * Math.sin(a * Math.PI / 180), y: 157 - 105 * Math.cos(a * Math.PI / 180), 'class': 'sv-compass-dir' + (a ? '' : ' sv-compass-dir--north')},
-                    this.compassRose, this.Time.compass(a, this.lang()));
-        this.compassArrow = this.svg('path', {d: 'M150 62L168 108H156V190H144V108H132Z', 'class': 'sv-compass-arrow', visibility: 'hidden'}, this.compassRose);
+            this.svg('text', {x: 160 + 127 * Math.sin(a * Math.PI / 180), y: 160 - 127 * Math.cos(a * Math.PI / 180),
+                'class': 'sv-compass-dir' + (a ? '' : ' sv-compass-dir--north')}, rose, this.Time.compass(a, this.lang()));
+        // Pfeil mit Sonne an der Spitze, dreht sich mit der Rose
+        let pointer = this.compass.pointer = this.svg('g', {visibility: 'hidden'}, rose);
+        this.svg('path', {d: 'M160 109L177 135H166V222H154V135H143Z', 'class': 'sv-compass-arrow'}, pointer);
+        for (let a = 0; a < 360; a += 45)
+            this.svg('line', {x1: 160, x2: 160, y1: 63, y2: 68, transform: 'rotate(' + a + ' 160 84)', 'class': 'sv-compass-sun'}, pointer);
+        this.svg('circle', {cx: 160, cy: 84, r: 12, 'class': 'sv-compass-sun'}, pointer);
+        // Feste Marke oben = Blickrichtung, nur mit Sensor
+        this.compass.mark = this.svg('path', {d: 'M160 20L148 1H172Z', 'class': 'sv-compass-mark', visibility: 'hidden'}, svg);
 
-        let Orientation = window.DeviceOrientationEvent;
-        this.el.compassNote.textContent = this.t(window.isSecureContext ? 'compassnorthup' : 'compasshttps');
-        if (!window.isSecureContext || !Orientation)
-            return;
-        this.startCompass();
-        if (typeof Orientation.requestPermission !== 'function' || !navigator.maxTouchPoints)
-            return;
-        this.el.compassStart.hidden = false;
-        this.el.compassStart.addEventListener('click', async () => {
-            let answer = 'denied';
+        let link = new URL(window.location.href);
+        if (this.compass.only)
+            link.searchParams.delete('view');
+        else
+            link.searchParams.set('view', 'compass');
+        for (let key of ['date', 'time'])
+            link.searchParams.delete(key);
+        this.el.compassView.href = link.href;
+        this.el.compassView.textContent = this.t(this.compass.only ? 'compassback' : 'compassfull');
+        if (this.compass.only) {
+            this.requestor.querySelector('.sv').classList.add('sv--compass');
+            document.body.style.overflow = 'hidden';
+            this.setCompassLive(true);
+        }
+        this.el.compassHttps.hidden = window.isSecureContext;
+        this.el.compassStart.disabled = !window.isSecureContext;
+        this.el.compassStart.addEventListener('click', () => this.startCompass());
+    }
+
+    // Sonne von jetzt, alle 10 s neu; sonst gilt die gewählte Uhrzeit
+    setCompassLive(live) {
+        let c = this.compass;
+        c.live = live || c.only;
+        clearInterval(c.timer);
+        if (c.live)
+            c.timer = setInterval(() => this.renderCompass(), 10000);
+    }
+
+    /*
+     * Fragt beide Berechtigungen nacheinander ab. Die Ausrichtung zuerst: iOS erlaubt diese Abfrage nur direkt
+     * im Klick, nach dem Warten auf den Standort würde sie abgelehnt.
+     */
+    async startCompass() {
+        let c = this.compass;
+        this.el.compassStart.disabled = true;
+        c.started = true;
+        this.setCompassLive(true);
+        this.renderCompass();
+        c.orientation = c.location = 'waiting';
+        this.renderCompassStatus();
+        c.orientation = await this.askOrientation();
+        this.renderCompassStatus();
+        c.location = await this.askPosition();
+        this.renderCompassStatus();
+        this.renderCompass();
+        this.el.compassStart.disabled = false;
+    }
+
+    // 'granted' erst, wenn der Sensor wirklich eine Richtung ab Norden liefert (am PC gibt es keinen)
+    async askOrientation() {
+        let c = this.compass, Orientation = window.DeviceOrientationEvent;
+        if (!Orientation)
+            return 'unavailable';
+        if (typeof Orientation.requestPermission === 'function') {
             try {
-                answer = await Orientation.requestPermission();
+                if (await Orientation.requestPermission() !== 'granted')
+                    return 'denied';
             } catch (err) {
                 Msg.warn('Solarview', 'Kompass-Sensor: ' + err, this.requestor);
+                return 'denied';
             }
-            if (answer === 'granted')
-                this.el.compassStart.hidden = true;
-            else
-                this.el.compassNote.textContent = this.t('compassdenied');
-        });
+        }
+        if (!c.listening) {
+            c.listening = true;
+            // Android: deviceorientationabsolute, iOS: deviceorientation mit webkitCompassHeading
+            for (let name of ['deviceorientationabsolute', 'deviceorientation'])
+                window.addEventListener(name, evt => this.onOrientation(evt));
+        }
+        for (let i = 0; i < 20 && c.heading === null; i++)
+            await new Promise(resolve => setTimeout(resolve, 100));
+        return c.heading === null ? 'unavailable' : 'granted';
     }
 
-    startCompass() {
-        // Android meldet die Richtung ab Norden in einem eigenen Ereignis, iOS in deviceorientation
-        let name = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
-        window.addEventListener(name, evt => {
-            let angle = window.screen.orientation ? window.screen.orientation.angle : (window.orientation || 0);
-            let heading = this.Chart.compassHeading(evt, angle);
-            if (heading === null)
+    askPosition() {
+        return new Promise(resolve => {
+            if (!navigator.geolocation) {
+                resolve('unavailable');
                 return;
-            this.compassRose.setAttribute('transform', 'rotate(' + (-heading).toFixed(1) + ' 150 150)');
-            this.el.compassNote.textContent = this.t('compassactive');
-            this.el.compassStart.hidden = true;
+            }
+            navigator.geolocation.getCurrentPosition(p => {
+                this.compass.own = {id: 'own', source: 'own', latitude: p.coords.latitude, longitude: p.coords.longitude};
+                resolve('granted');
+            }, err => {
+                this.compass.own = null;
+                resolve(err.code === 1 ? 'denied' : 'unavailable');
+            }, {timeout: 15000, maximumAge: 60000});
         });
     }
 
-    // Pfeil zur Sonne (dreht sich mit der Rose), darunter Azimut, Himmelsrichtung, Höhe und Standort
-    renderCompass(pos) {
-        let loc = this.state.location, arrow = this.compassArrow;
-        arrow.setAttribute('visibility', pos ? 'visible' : 'hidden');
-        this.el.compassValue.textContent = pos ? this.deg(pos.azimuthDeg) + ' ' + this.Time.compass(pos.azimuthDeg, this.lang()) : '–';
-        this.el.compassSub.textContent = pos ? this.t('kpielevation') + ' ' + this.deg(pos.apparentElevationDeg) + ' · '
-                + this.germanDate(this.state.date) + ', ' + this.clockZone(this.minuteToMs(this.state.minute)) : '';
-        this.el.compassLocation.textContent = !loc ? this.t('nolocationoption')
-                : loc.source === 'manual' ? this.deg(loc.latitude, 4) + ', ' + this.deg(loc.longitude, 4) : loc.name;
-        if (!pos)
+    onOrientation(evt) {
+        let c = this.compass, angle = window.screen.orientation ? window.screen.orientation.angle : (window.orientation || 0);
+        let heading = this.Chart.compassHeading(evt, angle);
+        if (heading === null)
             return;
-        arrow.setAttribute('transform', 'rotate(' + pos.azimuthDeg.toFixed(1) + ' 150 150)');
-        arrow.setAttribute('class', 'sv-compass-arrow' + (pos.aboveHorizon ? '' : ' sv-compass-arrow--below'));
+        c.heading = heading;
+        // Sensor meldet sich erst nach der Wartezeit: Status nachziehen
+        if (c.orientation === 'unavailable') {
+            c.orientation = 'granted';
+            this.renderCompassStatus();
+        }
+        if (!c.frame)
+            c.frame = requestAnimationFrame(() => {
+                c.frame = null;
+                this.renderHeading();
+            });
+    }
+
+    // Rose gegen die Blickrichtung drehen und sagen, wo die Sonne steht
+    renderHeading() {
+        let c = this.compass, turn = this.el.compassTurn;
+        if (c.heading === null)
+            return;
+        c.rose.setAttribute('transform', 'rotate(' + (-c.heading).toFixed(1) + ' 160 160)');
+        c.mark.setAttribute('visibility', 'visible');
+        turn.hidden = c.azimuth === null;
+        if (c.azimuth === null)
+            return;
+        let t = this.Chart.sunTurn(c.azimuth, c.heading);
+        turn.textContent = this.t('compass' + t.side, {n: t.degrees});
+        turn.classList.toggle('sv-compass-turn--ahead', t.side === 'ahead');
+    }
+
+    renderCompassStatus() {
+        let c = this.compass, lines = [
+            this.t('compassposition') + ': ' + this.t('perm' + c.location) + (['denied', 'unavailable'].includes(c.location) ? '. ' + this.t('compassdevicelocation') : ''),
+            this.t('compassorientation') + ': ' + this.t('perm' + c.orientation) + (['denied', 'unavailable'].includes(c.orientation) ? '. ' + this.t('compassnorthup') : '')
+        ];
+        if (c.orientation === 'granted')
+            lines.push(this.t('compassflat'));
+        this.el.compassStatus.replaceChildren(...lines.map(l => this.html('div', null, l)));
+    }
+
+    async renderCompass() {
+        let c = this.compass, st = this.state, loc = c.own || st.location;
+        if (!st.day)
+            return;
+        let ms = c.live ? Date.now() : this.minuteToMs(st.minute), no = c.no = (c.no || 0) + 1;
+        let pos = loc ? await this.sun.position(loc, ms, this.zone()) : null;
+        if (no !== c.no)
+            return;
+        c.azimuth = pos ? pos.azimuthDeg : null;
+        this.el.compassValue.textContent = pos ? this.Time.compass(pos.azimuthDeg, this.lang()) + ' ' + this.deg(pos.azimuthDeg, 0) : '–';
+        this.el.compassElevation.textContent = pos ? this.t('kpielevation') + ' ' + this.deg(pos.apparentElevationDeg)
+                + (pos.aboveHorizon ? '' : ' (' + this.t('below') + ')') : '';
+        this.el.compassLocation.textContent = !loc ? this.t('nolocationoption')
+                : loc.source === 'own' ? this.t('compassown', {lat: this.deg(loc.latitude, 3), lon: this.deg(loc.longitude, 3)})
+                : loc.source === 'manual' ? this.deg(loc.latitude, 4) + ', ' + this.deg(loc.longitude, 4) : loc.name;
+        this.el.compassTime.textContent = (c.live ? this.t('compassnow') + ', ' : '')
+                + this.germanDate(this.Time.localDate(ms, this.zone())) + ', ' + this.clockZone(ms);
+        c.pointer.setAttribute('visibility', pos ? 'visible' : 'hidden');
+        if (pos) {
+            c.pointer.setAttribute('transform', 'rotate(' + pos.azimuthDeg.toFixed(1) + ' 160 160)');
+            c.pointer.setAttribute('class', pos.aboveHorizon ? '' : 'sv-compass-pointer--below');
+        }
+        this.renderHeading();
     }
 
     // ------------------------------------------------------------------ Bedienung
 
     setMinute(minute) {
         let st = this.state;
+        this.setCompassLive(false);   // Uhrzeit von Hand gewählt: Kompass zeigt diese Uhrzeit
         st.minute = this.clampMinute(minute);
         if (st.timeNote) {
             st.timeNote = null;
@@ -1287,7 +1413,7 @@ export default class Solarview extends View {
     }
 
     updateUrl() {
-        if (!this.options.syncUrl)
+        if (!this.options.syncUrl || this.compass.only)
             return;
         let st = this.state, url = new URL(window.location.href);
         url.searchParams.set('date', st.date);

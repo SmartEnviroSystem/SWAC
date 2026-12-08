@@ -54,8 +54,25 @@
         <p class="sv-notice" hidden></p>
     </section>
 
-    <!-- Kennzahlen -->
-    <section class="sv-kpis" aria-live="polite"></section>
+    <!-- Kompass und Kennzahlen (?view=compass zeigt nur den Kompass) -->
+    <div class="sv-top">
+        <section class="sv-box sv-card sv-compass">
+            <div class="sv-card-title sv-compass-title">
+                <span role="heading" aria-level="2" swac_lang="Solarview.compass">Kompass</span>
+                <a class="sv-compass-view" href="#"></a>
+            </div>
+            <div class="sv-compass-turn" hidden></div>
+            <svg class="sv-compass-svg" viewBox="0 0 320 320" role="img"></svg>
+            <div class="sv-compass-value"></div>
+            <div class="sv-compass-elevation"></div>
+            <div class="sv-compass-location"></div>
+            <div class="sv-compass-time"></div>
+            <p class="sv-notice sv-compass-https" swac_lang="Solarview.compasshttps" hidden>Standort und Kompass-Sensor gehen nur über HTTPS.</p>
+            <button class="sv-btn sv-compass-start" type="button" swac_lang="Solarview.compassstart">Kompass starten</button>
+            <div class="sv-compass-status" aria-live="polite"></div>
+        </section>
+        <section class="sv-kpis" aria-live="polite"></section>
+    </div>
 
     <!-- Diagramme -->
     <div class="sv-grid">
@@ -81,17 +98,6 @@
             </section>
         </div>
     </div>
-
-    <!-- Kompass (auf schmalen Bildschirmen ganz oben, siehe CSS) -->
-    <section class="sv-box sv-card sv-compass">
-        <div class="sv-card-title" role="heading" aria-level="2" swac_lang="Solarview.compass">Kompass</div>
-        <svg class="sv-compass-svg" viewBox="0 0 300 300" role="img"></svg>
-        <div class="sv-compass-value"></div>
-        <div class="sv-compass-sub"></div>
-        <div class="sv-compass-location"></div>
-        <button class="sv-btn sv-compass-start" type="button" swac_lang="Solarview.compassstart" hidden>Kompass aktivieren</button>
-        <p class="sv-compass-note"></p>
-    </section>
 
     <!-- Vergleichstage -->
     <section class="sv-box sv-card">

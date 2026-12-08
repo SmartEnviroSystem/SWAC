@@ -179,8 +179,18 @@
         return heading === null ? null : (heading + (screenAngle || 0) + 720) % 360;
     }
 
+    /*
+     * Wohin muss man sich zur Sonne drehen? Blickrichtung und Azimut in Grad ab Norden.
+     * side: 'ahead' (Abweichung unter 10°), 'right' oder 'left'; degrees: Betrag, ganze Grad (0–180).
+     */
+    function sunTurn(azimuth, heading) {
+        let diff = ((azimuth - heading) % 360 + 540) % 360 - 180;
+        return {side: Math.abs(diff) < 10 ? 'ahead' : diff > 0 ? 'right' : 'left', degrees: Math.round(Math.abs(diff))};
+    }
+
     let api = {
         compassHeading: compassHeading,
+        sunTurn: sunTurn,
         POLAR: POLAR, polarXY: polarXY, withMs: withMs, crossing: crossing, aboveSegments: aboveSegments,
         nightRuns: nightRuns, elevationAxis: elevationAxis, valueAxis: valueAxis, kColor: kColor, isGhi: isGhi,
         radiationCheck: radiationCheck, interpolate: interpolate, splitAtGaps: splitAtGaps

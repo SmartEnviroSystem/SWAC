@@ -478,12 +478,38 @@
 
 /* ---------- Kompass ---------- */
 
+.sv .sv-top {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 0 16px;
+}
+
+.sv .sv-top .sv-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sv .sv-top .sv-kpi {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
 .sv .sv-compass {
     text-align: center;
 }
 
+.sv .sv-compass-title {
+    justify-content: space-between;
+}
+
+.sv .sv-compass-view {
+    color: var(--accent);
+    letter-spacing: 0;
+    text-transform: none;
+}
+
 .sv .sv-card .sv-compass-svg {
-    max-width: 300px;
+    max-width: 420px;
     margin: 0 auto;
     cursor: default;
     touch-action: auto;
@@ -492,6 +518,7 @@
 .sv .sv-compass-ring {
     fill: var(--empty);
     stroke: #b8bccb;
+    stroke-width: 2;
 }
 
 .sv .sv-compass-tick {
@@ -501,47 +528,123 @@
 .sv .sv-compass-dir {
     fill: var(--text);
     font-family: var(--sv-font);
-    font-size: 20px;
-    font-weight: 600;
+    font-size: 24px;
+    font-weight: 700;
     text-anchor: middle;
+    dominant-baseline: central;
 }
 
 .sv .sv-compass-dir--north {
     fill: var(--bad);
 }
 
-.sv .sv-compass-arrow {
-    fill: #FFC21A;
-    stroke: #E69F00;
-    stroke-width: 2;
-    stroke-linejoin: round;
+.sv .sv-compass-mark {
+    fill: var(--accent);
 }
 
-.sv .sv-compass-arrow--below {
+.sv .sv-compass-arrow {
+    fill: #E69F00;
+}
+
+.sv .sv-compass-sun {
+    fill: #FFC21A;
+    stroke: #E69F00;
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+
+.sv .sv-compass-pointer--below .sv-compass-arrow {
+    fill: var(--muted);
+}
+
+.sv .sv-compass-pointer--below .sv-compass-sun {
     fill: #d3d6e0;
     stroke: var(--muted);
 }
 
-.sv .sv-compass-value {
-    margin-top: 8px;
-    font-size: 1.35rem;
-    font-weight: 600;
+.sv .sv-compass-turn {
+    margin: 4px 0 8px;
+    padding: 8px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    font-size: 1.7rem;
+    font-weight: 700;
+    line-height: 1.2;
     font-variant-numeric: tabular-nums;
 }
 
-.sv .sv-compass-sub,
-.sv .sv-compass-note {
-    margin: 0;
+.sv .sv-compass-turn--ahead {
+    background: #FFC21A;
+}
+
+.sv .sv-compass-value {
+    font-size: 2.2rem;
+    font-weight: 700;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.sv .sv-compass-elevation {
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.sv .sv-compass-time,
+.sv .sv-compass-status {
     color: var(--muted);
-    font-size: 0.8rem;
+    font-size: 0.85rem;
 }
 
-.sv .sv-compass-location {
-    font-size: 0.9rem;
+.sv .sv-compass .sv-compass-start {
+    height: 44px;
+    margin: 12px 0 8px;
+    padding: 0 24px;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.95rem;
 }
 
-.sv .sv-compass-start {
-    margin: 10px 0 6px;
+.sv .sv-compass .sv-compass-start:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* ?view=compass: nur der Kompass, bildschirmfüllend */
+.sv.sv--compass {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    overflow: auto;
+    background: var(--surface);
+}
+
+.sv.sv--compass > :not(.sv-top, .sv-toast),
+.sv.sv--compass .sv-kpis {
+    display: none;
+}
+
+.sv.sv--compass .sv-top {
+    display: block;
+}
+
+.sv.sv--compass .sv-compass {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    box-shadow: none;
+}
+
+.sv.sv--compass .sv-compass-svg {
+    max-width: min(100%, 56vh);
+}
+
+.sv.sv--compass .sv-compass-start {
+    align-self: center;
 }
 
 /* ---------- Tabelle ---------- */
@@ -642,27 +745,21 @@
 /* ---------- Schmale Bildschirme ---------- */
 
 @media (max-width: 960px) {
+    .sv .sv-top {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
     .sv .sv-grid {
         grid-template-columns: minmax(0, 1fr);
     }
 }
 
 @media (max-width: 640px) {
-    /* Handy: Kompass ganz oben, so breit wie der Bildschirm */
-    .sv {
-        display: flex;
-        flex-direction: column;
-    }
-
-    .sv .sv-compass {
-        order: -1;
-        width: 100vw;
-        margin-left: calc(50% - 50vw);
-        border-radius: 0;
-    }
-
-    .sv .sv-card .sv-compass-svg {
-        max-width: none;
+    /* Lange Messwert-Liste kurz halten, damit der Kompass direkt darunter sichtbar wird */
+    .sv .sv-attrs {
+        flex-basis: 100%;
+        max-height: 110px;
+        overflow-y: auto;
     }
 
     .sv select.sv-input {
