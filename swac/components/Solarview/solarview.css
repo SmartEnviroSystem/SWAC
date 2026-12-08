@@ -503,7 +503,12 @@
 }
 
 .sv .sv-compass-view {
+    padding: 0;
+    border: 0;
+    background: none;
     color: var(--accent);
+    font: inherit;
+    cursor: pointer;
     letter-spacing: 0;
     text-transform: none;
 }

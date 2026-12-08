@@ -6,6 +6,7 @@ import Solarview_de from './langs/de.js';
 const SVGNS = 'http://www.w3.org/2000/svg';
 const MANUAL = 'manual';
 const DEVICE = 'device';
+const OWN = 'own';
 const COLORS = {selected: 'var(--c-selected)', longest: 'var(--c-longest)', shortest: 'var(--c-shortest)', equinox: 'var(--c-equinox)'};
 
 /**
@@ -259,8 +260,13 @@ export default class Solarview extends View {
 
     bindEvents() {
         let e = this.el;
-        e.location.addEventListener('change', () => {
+        e.location.addEventListener('change', async () => {
             this.stopPlay();
+            if (e.location.value === OWN) {
+                if (await this.chooseOwnLocation())
+                    this.loadDay({keepClock: true});
+                return;
+            }
             this.applyLocationChoice();
             this.loadDay({keepClock: true});
         });
@@ -276,10 +282,7 @@ export default class Solarview extends View {
         e.prev.addEventListener('click', () => this.showDate(this.Time.addDays(this.state.date, -1)));
         e.next.addEventListener('click', () => this.showDate(this.Time.addDays(this.state.date, 1)));
         e.today.addEventListener('click', () => this.showDate(this.Time.localDate(Date.now(), this.zone())));
-        e.now.addEventListener('click', () => {
-            this.goToNow();
-            this.setCompassLive(this.compass.started);
-        });
+        e.now.addEventListener('click', () => this.goToNow());
         e.time.addEventListener('input', () => {
             this.stopPlay();
             this.setMinute(Number(e.time.value));
@@ -410,7 +413,9 @@ export default class Solarview extends View {
             dev.title = this.locationSourceText(st.deviceLocation);
         let man = this.html('option', null, this.t('manualoption'));
         man.value = MANUAL;
-        sel.append(dev, man);
+        let own = this.html('option', null, this.t('ownoption'));
+        own.value = OWN;
+        sel.append(dev, own, man);
         sel.value = st.manual || !st.deviceLocation ? MANUAL : DEVICE;
         if (st.manual) {
             this.el.lat.value = st.manual.lat;
@@ -432,8 +437,35 @@ export default class Solarview extends View {
         return key ? this.t(key, {id: loc.locationId}) : this.t('manualname');
     }
 
+    /*
+     * „Mein Standort“ aus der Ort-Liste: gilt für die ganze Seite (Kacheln, Diagramme, Kompass). Die Position
+     * bleibt im Browser und kommt nicht in die URL. Ohne Erlaubnis bleibt der bisherige Ort gewählt.
+     */
+    async chooseOwnLocation() {
+        let st = this.state, sel = this.el.location;
+        let answer = !window.isSecureContext ? 'https' : !navigator.geolocation ? 'unavailable' : await new Promise(resolve => {
+            navigator.geolocation.getCurrentPosition(resolve, err => resolve(err.code === 1 ? 'denied' : 'unavailable'),
+                    {timeout: 15000, maximumAge: 60000});
+        });
+        if (sel.value !== OWN)
+            return false;   // inzwischen einen anderen Ort gewählt
+        if (typeof answer === 'string') {
+            sel.value = st.locationChoice;
+            this.toast(this.t('own' + answer));
+            return false;
+        }
+        let lat = answer.coords.latitude, lon = answer.coords.longitude;
+        st.locationChoice = OWN;
+        st.manual = null;
+        st.zone = this.options.timeZone;
+        st.location = {id: OWN, name: this.t('ownname', {lat: this.deg(lat, 3), lon: this.deg(lon, 3)}), latitude: lat, longitude: lon, source: 'own'};
+        this.el.manual.hidden = true;
+        return true;
+    }
+
     applyLocationChoice() {
         let st = this.state, manual = this.el.location.value === MANUAL;
+        st.locationChoice = this.el.location.value;
         this.el.manual.hidden = !manual;
         if (!manual) {
             st.manual = null;
@@ -477,7 +509,6 @@ export default class Solarview extends View {
             return;
         }
         this.state.date = date;
-        this.setCompassLive(false);
         this.loadDay({keepClock: true});
     }
 
@@ -593,6 +624,8 @@ export default class Solarview extends View {
             msgs.push(st.error);
         if (!st.location)
             msgs.push(this.t('nolocation'));
+        else if (st.location.source === 'own' && st.device)
+            msgs.push(this.t('ownnote', {device: st.device.name}));
         let sel = st.paths.find(p => p.key === 'selected');
         if (sel && sel.sunTimes.localDayLengthHours !== 24) {
             msgs.push(this.t('dstday', {from: this.Time.zoneName(st.day.start, this.zone(), this.t('locale')),
@@ -965,7 +998,7 @@ export default class Solarview extends View {
         // Quelle nur bei tbl_location in Klammern (bei manueller Eingabe stünde sonst dasselbe doppelt)
         this.el.status.textContent = this.t('status', {
             engine: this.sun.engine + ' (BSD-2)',
-            location: loc.source === 'manual' ? loc.name : loc.name + ' (' + this.locationSourceText(loc) + ')',
+            location: ['manual', 'own'].includes(loc.source) ? loc.name : loc.name + ' (' + this.locationSourceText(loc) + ')',
             lat: this.deg(loc.latitude, 4), lon: this.deg(loc.longitude, 4), device: st.device ? st.device.name : (st.collection || '–'),
             datazone: this.dataZone(), bad: st.badCount || 0,
             latq: loc.latitude, lonq: loc.longitude, zone: this.zone(), date: st.date, step: this.options.stepMinutes
@@ -986,7 +1019,7 @@ export default class Solarview extends View {
             return;
         this.renderKpis(pos);
         this.renderPolarSun(pos);
-        this.renderCompass();
+        this.renderCompass(pos);
         let elev = st.frames.elev;
         if (elev)
             this.renderNowLine(elev, pos ? elev.y(pos.apparentElevationDeg) : null);
@@ -1094,14 +1127,12 @@ export default class Solarview extends View {
     // ------------------------------------------------------------------ Kompass
 
     /*
-     * Kompass: zeigt zuerst die gewählte Uhrzeit am Standort der Seite. Nach „Kompass starten“ (und immer
-     * bei ?view=compass) die Sonne von jetzt, mit Erlaubnis an der eigenen Position. Die eigene Position gilt
-     * nur für den Kompass (Diagramme und Messvergleich bleiben beim Gerät) und verlässt den Browser nicht.
+     * Kompass: zeigt immer Datum, Uhrzeit und Ort der Seite, mit derselben berechneten Position wie die Kacheln.
+     * „Kompass starten“ schaltet nur den Sensor dazu (Rose dreht sich mit dem Handy).
      */
     initCompass() {
         let svg = this.el.compass, params = new URLSearchParams(window.location.search);
-        this.compass = {only: params.get('view') === 'compass', started: false, live: false, own: null, heading: null,
-            azimuth: null, location: null, orientation: null};
+        this.compass = {only: false, heading: null, azimuth: null, orientation: null};
         this.clear(svg);
         this.compass.rose = this.svg('g', {}, svg);
         let rose = this.compass.rose;
@@ -1120,51 +1151,42 @@ export default class Solarview extends View {
         // Feste Marke oben = Blickrichtung, nur mit Sensor
         this.compass.mark = this.svg('path', {d: 'M160 20L148 1H172Z', 'class': 'sv-compass-mark', visibility: 'hidden'}, svg);
 
-        let link = new URL(window.location.href);
-        if (this.compass.only)
-            link.searchParams.delete('view');
-        else
-            link.searchParams.set('view', 'compass');
-        for (let key of ['date', 'time'])
-            link.searchParams.delete(key);
-        this.el.compassView.href = link.href;
-        this.el.compassView.textContent = this.t(this.compass.only ? 'compassback' : 'compassfull');
-        if (this.compass.only) {
-            this.requestor.querySelector('.sv').classList.add('sv--compass');
-            document.body.style.overflow = 'hidden';
-            this.setCompassLive(true);
-        }
+        this.el.compassView.addEventListener('click', () => this.setCompassView(!this.compass.only));
+        this.setCompassView(params.get('view') === 'compass');
+        // Vollbild ohne Datum und Uhrzeit in der URL: „jetzt“, jede halbe Minute nachgeführt
+        if (this.compass.only && !params.get('date') && !params.get('time'))
+            this.compass.followTimer = setInterval(() => this.state.day && this.goToNow(), 30000);
         this.el.compassHttps.hidden = window.isSecureContext;
         this.el.compassStart.disabled = !window.isSecureContext;
         this.el.compassStart.addEventListener('click', () => this.startCompass());
     }
 
-    // Sonne von jetzt, alle 10 s neu; sonst gilt die gewählte Uhrzeit
-    setCompassLive(live) {
-        let c = this.compass;
-        c.live = live || c.only;
-        clearInterval(c.timer);
-        if (c.live)
-            c.timer = setInterval(() => this.renderCompass(), 10000);
+    // Vollbild (?view=compass) ein- und ausschalten, ohne neu zu laden: Datum, Uhrzeit und Ort bleiben
+    setCompassView(only) {
+        let c = this.compass, url = new URL(window.location.href);
+        c.only = only;
+        clearInterval(c.followTimer);
+        c.followTimer = null;
+        this.requestor.querySelector('.sv').classList.toggle('sv--compass', only);
+        document.body.style.overflow = only ? 'hidden' : '';
+        this.el.compassView.textContent = this.t(only ? 'compassback' : 'compassfull');
+        if (only)
+            url.searchParams.set('view', 'compass');
+        else
+            url.searchParams.delete('view');
+        window.history.replaceState(window.history.state, '', url.href);
+        if (this.state.day)
+            this.updateUrl();
     }
 
-    /*
-     * Fragt beide Berechtigungen nacheinander ab. Die Ausrichtung zuerst: iOS erlaubt diese Abfrage nur direkt
-     * im Klick, nach dem Warten auf den Standort würde sie abgelehnt.
-     */
+    // Fragt nur die Ausrichtung des Handys ab; Zeit und Ort der Seite bleiben
     async startCompass() {
         let c = this.compass;
         this.el.compassStart.disabled = true;
-        c.started = true;
-        this.setCompassLive(true);
-        this.renderCompass();
-        c.orientation = c.location = 'waiting';
+        c.orientation = 'waiting';
         this.renderCompassStatus();
         c.orientation = await this.askOrientation();
         this.renderCompassStatus();
-        c.location = await this.askPosition();
-        this.renderCompassStatus();
-        this.renderCompass();
         this.el.compassStart.disabled = false;
     }
 
@@ -1191,22 +1213,6 @@ export default class Solarview extends View {
         for (let i = 0; i < 20 && c.heading === null; i++)
             await new Promise(resolve => setTimeout(resolve, 100));
         return c.heading === null ? 'unavailable' : 'granted';
-    }
-
-    askPosition() {
-        return new Promise(resolve => {
-            if (!navigator.geolocation) {
-                resolve('unavailable');
-                return;
-            }
-            navigator.geolocation.getCurrentPosition(p => {
-                this.compass.own = {id: 'own', source: 'own', latitude: p.coords.latitude, longitude: p.coords.longitude};
-                resolve('granted');
-            }, err => {
-                this.compass.own = null;
-                resolve(err.code === 1 ? 'denied' : 'unavailable');
-            }, {timeout: 15000, maximumAge: 60000});
-        });
     }
 
     onOrientation(evt) {
@@ -1243,32 +1249,23 @@ export default class Solarview extends View {
     }
 
     renderCompassStatus() {
-        let c = this.compass, lines = [
-            this.t('compassposition') + ': ' + this.t('perm' + c.location) + (['denied', 'unavailable'].includes(c.location) ? '. ' + this.t('compassdevicelocation') : ''),
-            this.t('compassorientation') + ': ' + this.t('perm' + c.orientation) + (['denied', 'unavailable'].includes(c.orientation) ? '. ' + this.t('compassnorthup') : '')
-        ];
+        let c = this.compass, off = ['denied', 'unavailable'].includes(c.orientation);
+        let lines = [this.t('compassorientation') + ': ' + this.t('perm' + c.orientation) + (off ? '. ' + this.t('compassnorthup') : '')];
         if (c.orientation === 'granted')
             lines.push(this.t('compassflat'));
         this.el.compassStatus.replaceChildren(...lines.map(l => this.html('div', null, l)));
     }
 
-    async renderCompass() {
-        let c = this.compass, st = this.state, loc = c.own || st.location;
-        if (!st.day)
-            return;
-        let ms = c.live ? Date.now() : this.minuteToMs(st.minute), no = c.no = (c.no || 0) + 1;
-        let pos = loc ? await this.sun.position(loc, ms, this.zone()) : null;
-        if (no !== c.no)
-            return;
+    // pos: berechnete Position aus renderMoment, dieselbe wie für die Kacheln
+    renderCompass(pos) {
+        let c = this.compass, st = this.state, loc = st.location;
         c.azimuth = pos ? pos.azimuthDeg : null;
-        this.el.compassValue.textContent = pos ? this.Time.compass(pos.azimuthDeg, this.lang()) + ' ' + this.deg(pos.azimuthDeg, 0) : '–';
+        this.el.compassValue.textContent = pos ? this.Time.compass(pos.azimuthDeg, this.lang()) + ' ' + this.deg(pos.azimuthDeg) : '–';
         this.el.compassElevation.textContent = pos ? this.t('kpielevation') + ' ' + this.deg(pos.apparentElevationDeg)
                 + (pos.aboveHorizon ? '' : ' (' + this.t('below') + ')') : '';
         this.el.compassLocation.textContent = !loc ? this.t('nolocationoption')
-                : loc.source === 'own' ? this.t('compassown', {lat: this.deg(loc.latitude, 3), lon: this.deg(loc.longitude, 3)})
                 : loc.source === 'manual' ? this.deg(loc.latitude, 4) + ', ' + this.deg(loc.longitude, 4) : loc.name;
-        this.el.compassTime.textContent = (c.live ? this.t('compassnow') + ', ' : '')
-                + this.germanDate(this.Time.localDate(ms, this.zone())) + ', ' + this.clockZone(ms);
+        this.el.compassTime.textContent = this.germanDate(st.date) + ', ' + this.clockZone(this.minuteToMs(st.minute));
         c.pointer.setAttribute('visibility', pos ? 'visible' : 'hidden');
         if (pos) {
             c.pointer.setAttribute('transform', 'rotate(' + pos.azimuthDeg.toFixed(1) + ' 160 160)');
@@ -1281,7 +1278,6 @@ export default class Solarview extends View {
 
     setMinute(minute) {
         let st = this.state;
-        this.setCompassLive(false);   // Uhrzeit von Hand gewählt: Kompass zeigt diese Uhrzeit
         st.minute = this.clampMinute(minute);
         if (st.timeNote) {
             st.timeNote = null;
@@ -1413,11 +1409,14 @@ export default class Solarview extends View {
     }
 
     updateUrl() {
-        if (!this.options.syncUrl || this.compass.only)
+        if (!this.options.syncUrl)
             return;
         let st = this.state, url = new URL(window.location.href);
-        url.searchParams.set('date', st.date);
-        url.searchParams.set('time', this.clock(this.minuteToMs(st.minute)));
+        // Vollbild-Kompass ohne date/time läuft mit „jetzt“ mit, dann gehört keine feste Zeit in die URL
+        if (!this.compass.followTimer) {
+            url.searchParams.set('date', st.date);
+            url.searchParams.set('time', this.clock(this.minuteToMs(st.minute)));
+        }
         if (st.attrs.length)
             url.searchParams.set('attrs', st.attrs.join(','));
         else
