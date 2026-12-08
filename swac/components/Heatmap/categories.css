@@ -9,13 +9,47 @@
     justify-content: center;
     gap: .35rem;
 }
-.heatmap-categories td { padding: .125rem; }
+/* Compact grid: uk-table would stretch the columns to the full width */
+.heatmap-categories {
+    width: auto;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 2px;
+}
+.heatmap-categories th, .heatmap-categories td { padding: 0; }
+/* Same width for all columns, also for labels like "KW 22", so the tiles are evenly spaced */
+.heatmap-categories td { text-align: center; min-width: 1.95rem; }
+.heatmap-categories thead th {
+    font-size: .65rem;
+    letter-spacing: -.02em;
+    text-transform: none;
+    text-align: center;
+    white-space: nowrap;
+    vertical-align: bottom;
+    padding-bottom: .15rem;
+}
+.heatmap-categories tbody th {
+    font-size: .8rem;
+    text-transform: none;
+    white-space: nowrap;
+    vertical-align: middle;
+    padding-right: .75rem;
+}
 .heatmap-tile {
-    width: 8rem;
-    height: 3rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    /* Tiles with and without icon have different baselines */
+    vertical-align: top;
     border: 1px solid #d0d0d0;
     cursor: pointer;
 }
+.heatmap-tile svg { width: 1rem; height: 1rem; }
+/* Option fillWidth: the columns share the whole width */
+.heatmap-categories.heatmap-fill { width: 100%; table-layout: fixed; }
+.heatmap-categories.heatmap-fill thead th:first-child { width: 14rem; }
+.heatmap-categories.heatmap-fill tbody th { overflow: hidden; text-overflow: ellipsis; }
+.heatmap-categories.heatmap-fill .heatmap-tile { width: 100%; height: 2.25rem; }
 .heatmap-tile:focus-visible { outline: 3px solid #171717; outline-offset: -4px; }
 .heatmap-status {
     max-width: 90%;
