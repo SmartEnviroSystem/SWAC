@@ -132,6 +132,13 @@ export default class Datadescription extends View {
             selc: '.swac_datadescription_removebutton',
             desc: 'Control for removing a value definition.'
         };
+            
+        this.desc.optPerTpl[24] = {
+            selc: '.swac_datadescription_value_visibility',
+            desc: 'Control for toggling the visibility of a value definition.'
+        };
+       
+
 
         this.desc.optPerSet[0] = {
             name: 'sourcename',
