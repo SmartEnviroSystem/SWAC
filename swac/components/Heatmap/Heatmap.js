@@ -39,23 +39,31 @@ export default class Heatmap extends Present {
         };
         this.desc.opts[2] = {
             name: 'renderPageSize',
-            desc: 'Rows rendered per page. Defaults to 50. Use 0 to render all rows.'
+            desc: 'Rows rendered per page. Defaults to 50. Use 0 to render all rows.',
+            example: 100
         };
         this.desc.opts[3] = {
             name: 'mode',
-            desc: 'Default: numbers. Use categories for device and period statuses.'
+            desc: 'Default: numbers. Use categories for device and period statuses.',
+            example: 'categories'
         };
         this.desc.opts[4] = {
             name: 'categories',
-            desc: 'Category keys mapped to {label, color, icon?}. Without icon the tile only shows the colour. Null means normal (styled by the key normal, if given), an absent value means no data.'
+            desc: 'Category keys mapped to {label, color, icon?}. Without icon the tile only shows the colour. Null means normal (styled by the key normal, if given), an absent value means no data.',
+            example: {
+                normal: {label: 'Normal', color: '#b7e4c7'},
+                warning: {label: 'Warning', color: '#ffd166', icon: 'warning'}
+            }
         };
         this.desc.opts[5] = {
             name: 'rowLabelAttribute',
-            desc: 'Category row heading attribute. Defaults to name.'
+            desc: 'Category row heading attribute. Defaults to name.',
+            example: 'device'
         };
         this.desc.opts[6] = {
             name: 'fillWidth',
-            desc: 'If true the category columns share the whole width, but get not narrower than the compact tiles (then the grid scrolls). Default false.'
+            desc: 'If true the category columns share the whole width, but get not narrower than the compact tiles (then the grid scrolls). Default false.',
+            example: true
         };
         this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
         
