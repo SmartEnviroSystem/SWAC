@@ -200,6 +200,7 @@ export default class Solarview extends View {
         this.sun = window.HeliosSunProvider.createLocalProvider(window.SunCalc);
         this.collectElements();
         this.bindEvents();
+        this.initCompass();
 
         let from = this.requestor.fromName;
         let valid = typeof from === 'string' && from && from !== 'none' && !from.includes('{{') && !from.startsWith('[');
@@ -242,6 +243,8 @@ export default class Solarview extends View {
             polar: q('.sv-polar'), polarLegend: q('.sv-legend--polar'), elev: q('.sv-elev'), elevLegend: q('.sv-legend--elev'),
             radiationCard: q('.sv-card--radiation'), radiationName: q('.sv-radiation-name'), ghi: q('.sv-ghi'), ghiLegend: q('.sv-legend--ghi'),
             otherCard: q('.sv-card--other'), other: q('.sv-other'),
+            compass: q('.sv-compass-svg'), compassValue: q('.sv-compass-value'), compassSub: q('.sv-compass-sub'),
+            compassLocation: q('.sv-compass-location'), compassStart: q('.sv-compass-start'), compassNote: q('.sv-compass-note'),
             compareHead: q('.sv-compare-head'), compareBody: q('.sv-compare-body'),
             status: q('.sv-status'), calLink: q('.sv-cal-link'), tooltip: q('.sv-tooltip'), toast: q('.sv-toast')
         };
@@ -977,6 +980,7 @@ export default class Solarview extends View {
             return;
         this.renderKpis(pos);
         this.renderPolarSun(pos);
+        this.renderCompass(pos);
         let elev = st.frames.elev;
         if (elev)
             this.renderNowLine(elev, pos ? elev.y(pos.apparentElevationDeg) : null);
@@ -1079,6 +1083,73 @@ export default class Solarview extends View {
                     sub.join(' · '), 'var(--c-measured)'));
         }
         this.el.kpis.replaceChildren(...list);
+    }
+
+    // ------------------------------------------------------------------ Kompass
+
+    // Rose zeichnen und auf den Sensor hören. iOS liefert erst nach Erlaubnis per Klick Werte (Knopf nur auf Touch-Geräten)
+    initCompass() {
+        let svg = this.el.compass;
+        this.clear(svg);
+        this.svg('path', {d: 'M150 2L143 14H157Z', fill: 'var(--text)'}, svg);   // feste Marke: Oberkante des Handys
+        this.compassRose = this.svg('g', {}, svg);
+        this.svg('circle', {cx: 150, cy: 150, r: 132, 'class': 'sv-compass-ring'}, this.compassRose);
+        for (let a = 0; a < 360; a += 15)
+            this.svg('line', {x1: 150, x2: 150, y1: 18, y2: a % 45 ? 24 : 30, transform: 'rotate(' + a + ' 150 150)', 'class': 'sv-compass-tick'}, this.compassRose);
+        for (let a = 0; a < 360; a += 90)
+            this.svg('text', {x: 150 + 105 * Math.sin(a * Math.PI / 180), y: 157 - 105 * Math.cos(a * Math.PI / 180), 'class': 'sv-compass-dir' + (a ? '' : ' sv-compass-dir--north')},
+                    this.compassRose, this.Time.compass(a, this.lang()));
+        this.compassArrow = this.svg('path', {d: 'M150 62L168 108H156V190H144V108H132Z', 'class': 'sv-compass-arrow', visibility: 'hidden'}, this.compassRose);
+
+        let Orientation = window.DeviceOrientationEvent;
+        this.el.compassNote.textContent = this.t(window.isSecureContext ? 'compassnorthup' : 'compasshttps');
+        if (!window.isSecureContext || !Orientation)
+            return;
+        this.startCompass();
+        if (typeof Orientation.requestPermission !== 'function' || !navigator.maxTouchPoints)
+            return;
+        this.el.compassStart.hidden = false;
+        this.el.compassStart.addEventListener('click', async () => {
+            let answer = 'denied';
+            try {
+                answer = await Orientation.requestPermission();
+            } catch (err) {
+                Msg.warn('Solarview', 'Kompass-Sensor: ' + err, this.requestor);
+            }
+            if (answer === 'granted')
+                this.el.compassStart.hidden = true;
+            else
+                this.el.compassNote.textContent = this.t('compassdenied');
+        });
+    }
+
+    startCompass() {
+        // Android meldet die Richtung ab Norden in einem eigenen Ereignis, iOS in deviceorientation
+        let name = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+        window.addEventListener(name, evt => {
+            let angle = window.screen.orientation ? window.screen.orientation.angle : (window.orientation || 0);
+            let heading = this.Chart.compassHeading(evt, angle);
+            if (heading === null)
+                return;
+            this.compassRose.setAttribute('transform', 'rotate(' + (-heading).toFixed(1) + ' 150 150)');
+            this.el.compassNote.textContent = this.t('compassactive');
+            this.el.compassStart.hidden = true;
+        });
+    }
+
+    // Pfeil zur Sonne (dreht sich mit der Rose), darunter Azimut, Himmelsrichtung, Höhe und Standort
+    renderCompass(pos) {
+        let loc = this.state.location, arrow = this.compassArrow;
+        arrow.setAttribute('visibility', pos ? 'visible' : 'hidden');
+        this.el.compassValue.textContent = pos ? this.deg(pos.azimuthDeg) + ' ' + this.Time.compass(pos.azimuthDeg, this.lang()) : '–';
+        this.el.compassSub.textContent = pos ? this.t('kpielevation') + ' ' + this.deg(pos.apparentElevationDeg) + ' · '
+                + this.germanDate(this.state.date) + ', ' + this.clockZone(this.minuteToMs(this.state.minute)) : '';
+        this.el.compassLocation.textContent = !loc ? this.t('nolocationoption')
+                : loc.source === 'manual' ? this.deg(loc.latitude, 4) + ', ' + this.deg(loc.longitude, 4) : loc.name;
+        if (!pos)
+            return;
+        arrow.setAttribute('transform', 'rotate(' + pos.azimuthDeg.toFixed(1) + ' 150 150)');
+        arrow.setAttribute('class', 'sv-compass-arrow' + (pos.aboveHorizon ? '' : ' sv-compass-arrow--below'));
     }
 
     // ------------------------------------------------------------------ Bedienung

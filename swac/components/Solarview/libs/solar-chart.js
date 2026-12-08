@@ -164,7 +164,23 @@
         return segs;
     }
 
+    /*
+     * Blickrichtung des Handys in Grad ab Norden (im Uhrzeigersinn) aus einem deviceorientation-Ereignis.
+     * iOS liefert webkitCompassHeading, Android alpha (gegen den Uhrzeigersinn, nur mit absolute = true ab Norden).
+     * screenAngle: Drehung des Bildschirms (Querformat). Ohne verwertbaren Sensorwert: null.
+     * Einfacher Stand: gilt für ein etwa waagerecht gehaltenes Handy.
+     */
+    function compassHeading(evt, screenAngle) {
+        let heading = null;
+        if (Number.isFinite(evt.webkitCompassHeading))
+            heading = evt.webkitCompassHeading;
+        else if (evt.absolute === true && Number.isFinite(evt.alpha))
+            heading = 360 - evt.alpha;
+        return heading === null ? null : (heading + (screenAngle || 0) + 720) % 360;
+    }
+
     let api = {
+        compassHeading: compassHeading,
         POLAR: POLAR, polarXY: polarXY, withMs: withMs, crossing: crossing, aboveSegments: aboveSegments,
         nightRuns: nightRuns, elevationAxis: elevationAxis, valueAxis: valueAxis, kColor: kColor, isGhi: isGhi,
         radiationCheck: radiationCheck, interpolate: interpolate, splitAtGaps: splitAtGaps

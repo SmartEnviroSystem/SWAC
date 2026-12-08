@@ -76,6 +76,12 @@ var Solarview_en = {
     polardaynote: 'Polar day: the sun does not set on this day.',
     polarnightnote: 'Polar night: the sun does not rise on this day.',
     loaderror: 'Data could not be loaded',
+    compass: 'Compass',
+    compassstart: 'Activate compass',
+    compassnorthup: 'North is up.',
+    compassactive: 'The rose turns with the phone. Please hold it flat.',
+    compassdenied: 'No access to the compass sensor. North is up.',
+    compasshttps: 'North is up. The compass sensor only works over HTTPS.',
     ttsun: 'Elevation %elevation% · azimuth %azimuth%',
     ttmeasuredelevation: 'measured %value% (difference %diff%)',
     status: 'Sun position calculated in the browser with %engine%. Location: %location%, %lat% N, %lon% E. Measurements: %device% from SmartData, ts as local time %datazone%; implausible values: %bad%. Later: GET /SmartPhysics/smartphysics/sun/compare?lat=%latq%&lon=%lonq%&zone=%zone%&date=%date%&step=%step%'

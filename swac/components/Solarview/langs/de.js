@@ -80,6 +80,13 @@ var Solarview_de = {
     polardaynote: 'Polartag: Die Sonne geht an diesem Tag nicht unter.',
     polarnightnote: 'Polarnacht: Die Sonne geht an diesem Tag nicht auf.',
     loaderror: 'Daten konnten nicht geladen werden',
+    // Kompass
+    compass: 'Kompass',
+    compassstart: 'Kompass aktivieren',
+    compassnorthup: 'Norden ist oben.',
+    compassactive: 'Die Rose dreht sich mit dem Handy. Bitte waagerecht halten.',
+    compassdenied: 'Kein Zugriff auf den Kompass-Sensor. Norden ist oben.',
+    compasshttps: 'Norden ist oben. Der Kompass-Sensor geht nur über HTTPS.',
     // Tooltip
     ttsun: 'Höhe %elevation% · Azimut %azimuth%',
     ttmeasuredelevation: 'gemessen %value% (Abweichung %diff%)',
