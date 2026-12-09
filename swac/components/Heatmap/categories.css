@@ -52,6 +52,8 @@
 .heatmap-categories.heatmap-fill .heatmap-tile { width: 100%; height: 2.25rem; }
 .heatmap-tile:focus-visible { outline: 3px solid #171717; outline-offset: -4px; }
 .heatmap-status {
+    /* Texts like percentages fit into small tiles */
+    font-size: .7rem;
     max-width: 90%;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -5,7 +5,8 @@ export default class Heatmap extends Present {
 
     constructor(options = {}) {
         let heatmapOptions = Object.assign({mode: 'numbers', categories: {}, rowLabelAttribute: 'name',
-            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: []}, options);
+            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: [],
+            cornerLabel: null, cellText: null}, options);
         // Present's component-specific plugins are not located in Heatmap/plugins.
         if (!heatmapOptions.plugins)
             heatmapOptions.plugins = new Map();
@@ -75,6 +76,18 @@ export default class Heatmap extends Present {
             desc: 'Category mode: ids of the sets whose rows are shown hidden (only the name and the eye button). The eye button updates the list.',
             type: 'Array',
             example: [3, 7]
+        };
+        this.desc.opts[9] = {
+            name: 'cornerLabel',
+            desc: 'Category mode: text of the top left cell above the row names, e.g. what the columns are (Month, Day, Hour). Default is rowLabelAttribute.',
+            type: 'String',
+            example: 'Month'
+        };
+        this.desc.opts[10] = {
+            name: 'cellText',
+            desc: 'Category mode: function (set, column) returning a short text shown in the tile instead of the icon, e.g. a percentage, or null for none. The text is also added to the tooltip.',
+            type: 'Function',
+            example: '(set, column) => null'
         };
         this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
         this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_row_toggled', desc: 'Row hidden or shown with the eye button. Event detail contains set and hidden (true if the row is hidden now).'});
@@ -317,15 +330,19 @@ export default class Heatmap extends Present {
                 }
                 const status = this.categoryStatus(set[key]);
                 button.style.backgroundColor = status.color;
-                const title = [heading.textContent, key, status.label].join(' · ');
+                const text = this.options.cellText ? this.options.cellText(set, key) : null;
+                const title = [heading.textContent, key, status.label].concat(text ? [text] : []).join(' · ');
                 button.title = title;
                 button.setAttribute('aria-label', title);
                 const mark = document.createElement('span');
                 mark.className = 'heatmap-status';
                 // The tile is filled with the category colour, the icon gets its contrast colour
                 mark.style.color = Colorcalculations.calculateContrastColor(status.color);
-                // A category without icon only shows its colour, unknown values show their name
-                if (status.icon)
+                // A text of the page wins over the icon. A category without icon only
+                // shows its colour, unknown values show their name.
+                if (text)
+                    mark.textContent = text;
+                else if (status.icon)
                     mark.setAttribute('uk-icon', status.icon);
                 else if (set[key] !== null && !Object.hasOwn(this.options.categories, set[key]))
                     mark.textContent = status.label;
@@ -395,7 +412,7 @@ export default class Heatmap extends Present {
 
     renderCategoryLegend() {
         const legend = this.requestor.querySelector('.heatmap-category-legend');
-        this.requestor.querySelector('.heatmap-categories thead th').textContent = this.options.rowLabelAttribute;
+        this.requestor.querySelector('.heatmap-categories thead th').textContent = this.options.cornerLabel ?? this.options.rowLabelAttribute;
         legend.replaceChildren();
         for (const value of [...Object.keys(this.options.categories).filter(key => key !== 'normal'), null, undefined]) {
             const status = this.categoryStatus(value);
