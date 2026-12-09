@@ -1,5 +1,5 @@
 <div class="recurrence-selector uk-form-stacked uk-card uk-card-default uk-card-body uk-width-large">
-    <fieldset class="uk-fieldset">
+    <fieldset class="uk-fieldset" data-generated-schedule>
         <legend class="uk-legend" data-recurrence-text="schedule"></legend>
         <label class="uk-display-block uk-margin-small-top">
             <span class="uk-form-label" data-recurrence-text="recurrence"></span>
@@ -9,6 +9,7 @@
                 <option value="daily" data-interval-label></option>
                 <option value="weekly" data-interval-label selected></option>
                 <option value="monthly" data-interval-label></option>
+                <option value="custom" data-recurrence-text="cronExpression" hidden disabled></option>
             </select>
         </label>
         <div class="uk-margin-small-top" data-interval="minutes" hidden>
@@ -96,8 +97,9 @@
         <strong data-summary></strong>
         <div class="uk-text-meta" data-validity></div>
     </div>
-    <details class="uk-margin-small-top" data-cron-preview hidden>
-        <summary class="uk-text-small" data-recurrence-text="showCron"></summary>
-        <code data-cron></code>
-    </details>
+    <label class="uk-display-block uk-margin-small-top">
+        <span class="uk-form-label" data-recurrence-text="cronExpression"></span>
+        <input class="uk-input" type="text" name="customCron"
+               spellcheck="false" autocomplete="off" autocapitalize="off">
+    </label>
 </div>
