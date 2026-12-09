@@ -35,6 +35,45 @@ export default class BarchartSPL extends Plugin {
                     color: 'rgb(0, 0, 0)'
                 }
             };
+        this.desc.opts[3] = {
+            name: 'indexAxis',
+            desc: 'x (default) for vertical bars. y for horizontal bars: the values of xAxisAttrName become the rows and the y attributes run along the horizontal scale x_ATTRNAME. A value [from, to] draws a bar from from to to, e.g. periods on a time axis with scales: {x_period: {type: \'time\'}}.',
+            example: 'y'
+        };
+        if (!opts.indexAxis)
+            this.options.indexAxis = 'x';
+        this.desc.opts[4] = {
+            name: 'aspectRatio',
+            desc: 'Ratio of width to height of the chart (chart.js option aspectRatio), e.g. 4 for a flat chart with few rows. Default is the ratio of the canvas.',
+            type: 'Number',
+            example: 4
+        };
+        this.desc.opts[5] = {
+            name: 'tooltip',
+            desc: 'Tooltip configuration as specified in chart.js documentation (https://www.chartjs.org/docs/latest/configuration/tooltip.html), e.g. callbacks for own texts.',
+            type: 'Object',
+            example: {callbacks: {}}
+        };
+        this.desc.opts[6] = {
+            name: 'zoom',
+            desc: 'If true (default) the chart zooms with the mouse wheel or pinch and can be moved. If false it keeps its view and the page scrolls over it.'
+        };
+        if (typeof opts.zoom === 'undefined')
+            this.options.zoom = true;
+    }
+
+    /**
+     * Gets parsing and axes of the chart.js dataset for the attribute.
+     *
+     * @param {Object} comp Charts component
+     * @param {String} curYAttr Name of the y attribute
+     * @returns {Object} parsing and axis ids for the dataset
+     */
+    datasetAxes(comp, curYAttr) {
+        // Horizontal bars: the rows are on the scale y, the values along x_ATTRNAME
+        if (this.options.indexAxis === 'y')
+            return {xAxisID: 'x_' + curYAttr, yAxisID: 'y', parsing: {xAxisKey: curYAttr, yAxisKey: comp.options.xAxisAttrName}};
+        return {yAxisID: 'y_' + curYAttr, parsing: {xAxisKey: comp.options.xAxisAttrName, yAxisKey: curYAttr}};
     }
 
     init() {
@@ -96,15 +135,10 @@ export default class BarchartSPL extends Plugin {
 
             // Create new datasource in chart for data from new source
             if (!sourceFound) {
-                let odesc = {
+                let odesc = Object.assign({
                     label: rsName + '_' + curYAttr,
-                    data: [set],
-                    parsing: {
-                        xAxisKey: comp.options.xAxisAttrName,
-                        yAxisKey: curYAttr
-                    },
-                    yAxisID: 'y_' + curYAttr
-                };
+                    data: [set]
+                }, this.datasetAxes(comp, curYAttr));
                 // Calculate color for dataset (dot) useing datadescription component
                 if (comp.datadescription) {
                     odesc.backgroundColor = [comp.datadescription.getValueColor(set)];
@@ -134,13 +168,18 @@ export default class BarchartSPL extends Plugin {
         // Get draw area (only one contElement supported)
         var ctx = this.contElements[0].querySelector('canvas');
 
+        // Scale of the xAxisAttrName values: x, with horizontal bars y
+        let catScale = this.options.indexAxis === 'y' ? 'y' : 'x';
+        // Scale of the y attributes values
+        let valueScale = curYAttr => (this.options.indexAxis === 'y' ? 'x_' : 'y_') + curYAttr;
+
         // Auto configure xAxis
-        if (!this.options.scales.x) {
-            this.options.scales.x = {};
+        if (!this.options.scales[catScale]) {
+            this.options.scales[catScale] = {};
         }
         // Add title for xAxis if not configured
-        if (!this.options.scales.x.title) {
-            this.options.scales.x.title = {
+        if (!this.options.scales[catScale].title) {
+            this.options.scales[catScale].title = {
                 display: true,
                 align: 'center',
                 text: comp.options.xAxisAttrName
@@ -154,8 +193,8 @@ export default class BarchartSPL extends Plugin {
         }
 
         // Set type of xAxis
-        if (!this.options.scales.x.type) {
-            this.options.scales.x.type = comp.getScaleTypeForAttr(comp.options.xAxisAttrName);
+        if (!this.options.scales[catScale].type) {
+            this.options.scales[catScale].type = comp.getScaleTypeForAttr(comp.options.xAxisAttrName);
         }
 
         // Add x value to list of labels
@@ -174,38 +213,33 @@ export default class BarchartSPL extends Plugin {
         // Create scales for y axis
         for (let curYAttr of comp.options.yAxisAttrNames) {
             // Auto confgure yAxis1
-            if (!this.options.scales['y_' + curYAttr]) {
-                this.options.scales['y_' + curYAttr] = {};
+            if (!this.options.scales[valueScale(curYAttr)]) {
+                this.options.scales[valueScale(curYAttr)] = {};
             }
             // Add title for yAxis if not configured
-            if (!this.options.scales['y_' + curYAttr].title) {
-                this.options.scales['y_' + curYAttr].title = {
+            if (!this.options.scales[valueScale(curYAttr)].title) {
+                this.options.scales[valueScale(curYAttr)].title = {
                     display: 'true',
                     align: 'center',
                     text: curYAttr
                 }
             }
             // Set type of yAxis
-            if (!this.options.scales['y_' + curYAttr].type) {
+            if (!this.options.scales[valueScale(curYAttr)].type) {
                 let stype = comp.getScaleTypeForAttr(curYAttr);
                 // Category type is only for x axis
                 if (stype !== 'category')
-                    this.options.scales['y_' + curYAttr].type = stype;
+                    this.options.scales[valueScale(curYAttr)].type = stype;
             }
             // Set assignmet of variable to axis
-            parsing_inst['y_' + curYAttr] = curYAttr;
+            parsing_inst[valueScale(curYAttr)] = curYAttr;
 
             // Create datasets description
-            let ddesc = {
+            let ddesc = Object.assign({
                 label: rsName + '_' + curYAttr,
                 data: [set],
-                borderWidth: 1,
-                yAxisID: 'y_' + curYAttr,
-                parsing: {
-                    xAxisKey: comp.options.xAxisAttrName,
-                    yAxisKey: curYAttr
-                }
-            };
+                borderWidth: 1
+            }, this.datasetAxes(comp, curYAttr));
             // Calculate color for dataset useing datadescription component
             if (comp.datadescription) {
                 ddesc.backgroundColor = [comp.datadescription.getValueColor(set)];
@@ -221,32 +255,39 @@ export default class BarchartSPL extends Plugin {
             datasets_inst.push(ddesc);
         }
 
+        let chartOptions = {
+            indexAxis: this.options.indexAxis,
+            parsing: parsing_inst,
+            scales: this.options.scales,
+            plugins: {
+                legend: this.options.legend,
+                tooltip: this.options.tooltip,
+                // false switches the zoom plugin off for this chart
+                zoom: this.options.zoom && {
+                    zoom: {
+                        wheel: {
+                            enabled: true,
+                        },
+                        pinch: {
+                            enabled: true
+                        },
+                        mode: 'xy',
+                    },
+                    pan: {
+                        enabled: true
+                    }
+                }
+            }
+        };
+        if (this.options.aspectRatio)
+            chartOptions.aspectRatio = this.options.aspectRatio;
         this.chart = new Chart(ctx, {
             type: 'bar',
             data: {
                 labels: label_inst,
                 datasets: datasets_inst
             },
-            options: {
-                parsing: parsing_inst,
-                scales: this.options.scales,
-                plugins: {
-                    zoom: {
-                        zoom: {
-                            wheel: {
-                                enabled: true,
-                            },
-                            pinch: {
-                                enabled: true
-                            },
-                            mode: 'xy',
-                        },
-                        pan: {
-                            enabled: true
-                        }
-                    }
-                }
-            }
+            options: chartOptions
         });
 
         // Add zoom plugin
