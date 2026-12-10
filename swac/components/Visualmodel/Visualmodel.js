@@ -45,14 +45,44 @@ export default class Visualmodel extends View {
         };
 
         this.desc.reqPerTpl[2] = {
-            selc: '.swac_visualmodel_scenegraph_menue',
-            desc: "Element where to show the scenegraph menue"
-        };
+    selc: '.swac_visualmodel_scenegraph_menue',
+    desc: "Element where to show the scenegraph menue"
+};
 
-        this.desc.reqPerSet[0] = {
-            name: "id",
-            desc: "Id that identifies the dataset."
-        };
+this.desc.reqPerTpl[3] = {
+    selc: '.swac_visualmodel_legend',
+    desc: 'Container for the visual model legend.'
+};
+this.desc.reqPerTpl[4] = {
+    selc: '.swac_visualmodel_legenddt',
+    desc: 'Template element for the legend term.'
+};
+this.desc.reqPerTpl[5] = {
+    selc: '.swac_visualmodel_legenddd',
+    desc: 'Template element for the legend description.'
+};
+this.desc.reqPerTpl[6] = {
+    selc: '.swac_visualmodel_menue',
+    desc: 'Container for the visual model menu.'
+};
+
+this.desc.optPerTpl[0] = {
+    selc: '.swac_visualmodel_legenddrop',
+    desc: 'Dropdown container for the legend.'
+};
+this.desc.optPerTpl[1] = {
+    selc: '.swac_visualmodel_menueswitcher',
+    desc: 'Element for switching between menu sections.'
+};
+this.desc.optPerTpl[2] = {
+    selc: '.swac_visualmodel_ulhidden',
+    desc: 'Class used to hide nested scenegraph lists.'
+};
+
+this.desc.reqPerSet[0] = {
+    name: "id",
+    desc: "Id that identifies the dataset."
+};
         this.desc.reqPerSet[1] = {
             name: "name",
             alt: "title",

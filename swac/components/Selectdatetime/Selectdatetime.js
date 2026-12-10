@@ -38,10 +38,14 @@ export default class Selectdatetime extends View {
             desc: 'Input element for display and input the time'
         };
         this.desc.optPerSet[0] = {
-            name: 'datetime',
-            desc: 'Date and / or time value in format dd.MM.yyyy[ hh:mm]'
-        };
+    name: 'datetime',
+    desc: 'Date and / or time value in format dd.MM.yyyy[ hh:mm]'
+};
 
+this.desc.optPerSet[1] = {
+    name: 'label',
+    desc: 'Label displayed next to the date and time input fields.'
+};
         this.options.showWhenNoData = true;
         this.desc.opts[0] = {
             name: "datepicker",

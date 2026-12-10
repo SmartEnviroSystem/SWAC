@@ -1,0 +1,105 @@
+<div class="recurrence-selector uk-form-stacked uk-card uk-card-default uk-card-body uk-width-large">
+    <fieldset class="uk-fieldset" data-generated-schedule>
+        <legend class="uk-legend" data-recurrence-text="schedule"></legend>
+        <label class="uk-display-block uk-margin-small-top">
+            <span class="uk-form-label" data-recurrence-text="recurrence"></span>
+            <select class="uk-select" name="interval">
+                <option value="minutes" data-interval-label></option>
+                <option value="hourly" data-interval-label></option>
+                <option value="daily" data-interval-label></option>
+                <option value="weekly" data-interval-label selected></option>
+                <option value="monthly" data-interval-label></option>
+                <option value="custom" data-recurrence-text="cronExpression" hidden disabled></option>
+            </select>
+        </label>
+        <div class="uk-margin-small-top" data-interval="minutes" hidden>
+            <label class="uk-display-block">
+                <span class="uk-form-label" data-recurrence-text="minuteStep"></span>
+                <select class="uk-select" name="step"></select>
+            </label>
+        </div>
+        <div class="uk-margin-small-top" data-interval="hourly" hidden>
+            <label class="uk-display-block">
+                <span class="uk-form-label" data-recurrence-text="minuteOfHour"></span>
+                <select class="uk-select" name="minute"></select>
+            </label>
+        </div>
+        <fieldset class="uk-fieldset uk-margin-small-top" data-interval="weekly">
+            <legend class="uk-form-label" data-recurrence-text="weekdaysLabel"></legend>
+            <p class="uk-text-meta uk-margin-remove-top uk-margin-small-bottom" data-recurrence-text="multipleDays"></p>
+            <div class="recurrence-weekdays">
+                <label class="recurrence-weekday">
+                    <input type="checkbox" name="day" value="1" checked>
+                    <span class="recurrence-weekday-circle" aria-hidden="true"></span>
+                    <span class="recurrence-weekday-tooltip uk-tooltip" aria-hidden="true"></span>
+                </label>
+                <label class="recurrence-weekday">
+                    <input type="checkbox" name="day" value="2">
+                    <span class="recurrence-weekday-circle" aria-hidden="true"></span>
+                    <span class="recurrence-weekday-tooltip uk-tooltip" aria-hidden="true"></span>
+                </label>
+                <label class="recurrence-weekday">
+                    <input type="checkbox" name="day" value="3">
+                    <span class="recurrence-weekday-circle" aria-hidden="true"></span>
+                    <span class="recurrence-weekday-tooltip uk-tooltip" aria-hidden="true"></span>
+                </label>
+                <label class="recurrence-weekday">
+                    <input type="checkbox" name="day" value="4">
+                    <span class="recurrence-weekday-circle" aria-hidden="true"></span>
+                    <span class="recurrence-weekday-tooltip uk-tooltip" aria-hidden="true"></span>
+                </label>
+                <label class="recurrence-weekday">
+                    <input type="checkbox" name="day" value="5">
+                    <span class="recurrence-weekday-circle" aria-hidden="true"></span>
+                    <span class="recurrence-weekday-tooltip uk-tooltip" aria-hidden="true"></span>
+                </label>
+                <label class="recurrence-weekday">
+                    <input type="checkbox" name="day" value="6">
+                    <span class="recurrence-weekday-circle" aria-hidden="true"></span>
+                    <span class="recurrence-weekday-tooltip uk-tooltip" aria-hidden="true"></span>
+                </label>
+                <label class="recurrence-weekday">
+                    <input type="checkbox" name="day" value="7">
+                    <span class="recurrence-weekday-circle" aria-hidden="true"></span>
+                    <span class="recurrence-weekday-tooltip uk-tooltip" aria-hidden="true"></span>
+                </label>
+            </div>
+        </fieldset>
+        <div class="uk-margin-small-top" data-interval="monthly" hidden>
+            <label class="uk-display-block">
+                <span class="uk-form-label" data-recurrence-text="monthDay"></span>
+                <select class="uk-select" name="monthDay"></select>
+            </label>
+            <p class="uk-text-meta uk-margin-small-top" data-short-month hidden data-recurrence-text="shortMonth"></p>
+        </div>
+        <div class="uk-margin-small-top" data-interval="daily weekly monthly">
+            <label class="uk-display-block">
+                <span class="uk-form-label" data-recurrence-text="time"></span>
+                <input class="uk-input" type="time" name="time" value="08:00" required>
+            </label>
+        </div>
+    </fieldset>
+    <fieldset class="uk-fieldset uk-margin-top">
+        <legend class="uk-legend" data-recurrence-text="validity"></legend>
+        <p class="uk-text-meta uk-margin-remove-top uk-margin-small-bottom" data-recurrence-text="optionalDates"></p>
+        <div class="uk-grid uk-grid-small uk-child-width-1-2@s">
+            <label>
+                <span class="uk-form-label" data-recurrence-text="validFrom"></span>
+                <input class="uk-input" type="date" name="validFrom">
+            </label>
+            <label>
+                <span class="uk-form-label" data-recurrence-text="validUntil"></span>
+                <input class="uk-input" type="date" name="validUntil">
+            </label>
+        </div>
+    </fieldset>
+    <div class="uk-margin-top uk-padding-small uk-background-muted" role="status" aria-atomic="true">
+        <strong data-summary></strong>
+        <div class="uk-text-meta" data-validity></div>
+    </div>
+    <label class="uk-display-block uk-margin-small-top">
+        <span class="uk-form-label" data-recurrence-text="cronExpression"></span>
+        <input class="uk-input" type="text" name="customCron"
+               spellcheck="false" autocomplete="off" autocapitalize="off">
+    </label>
+</div>

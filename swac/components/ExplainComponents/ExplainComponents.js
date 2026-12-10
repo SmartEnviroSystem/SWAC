@@ -570,7 +570,17 @@ export default class ExplainComponents extends View {
                     }
 
                     // Check classes
-                    let clsElems = div.querySelectorAll('[class]');
+                    const collectClassElements = (root) => {
+    const elements = Array.from(root.querySelectorAll('[class]'));
+
+    for (const template of root.querySelectorAll('template')) {
+        elements.push(...collectClassElements(template.content));
+    }
+
+    return elements;
+};
+
+let clsElems = collectClassElements(div);
                     for (let curClsElem of clsElems) {
                         for (let curCls of curClsElem.classList) {
                             // If class is a uikit class

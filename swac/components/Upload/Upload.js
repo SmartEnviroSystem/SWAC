@@ -47,28 +47,54 @@ export default class Upload extends View {
             selc: '.swac_upload_progressbar',
             desc: 'Progressbar element where to display the upload progress.'
         };
-        this.desc.reqPerTpl[3] = {
-            selc: '.swac_upload_status',
-            desc: 'Table element where status information about uploads are displayed.'
-        };
-
         this.desc.optPerTpl[0] = {
-            selc: '.swac_upload_doBtn',
-            desc: 'Button to start the upload process manually.'
-        };
-        this.desc.optPerTpl[1] = {
-            selc: '.swac_upload_ClrBtn',
-            desc: 'Button to clear all files for upload in queue.'
-        };
-        this.desc.optPerTpl[2] = {
-            selc: '.swac_upload_removeBtn',
-            desc: 'Button to remove all files from upload queue.'
-        };
-        this.desc.optPerTpl[3] = {
-            selc: '.swac_upload_preview',
-            desc: 'Area where previews of the upload files are displayed.'
-        };
-
+    selc: '.swac_upload_doBtn',
+    desc: 'Button to start the upload process manually.'
+};
+this.desc.optPerTpl[1] = {
+    selc: '.swac_upload_ClrBtn',
+    desc: 'Button to clear all files for upload in queue.'
+};
+this.desc.optPerTpl[2] = {
+    selc: '.swac_upload_removeBtn',
+    desc: 'Button to remove all files from upload queue.'
+};
+this.desc.optPerTpl[3] = {
+    selc: '.swac_upload_preview',
+    desc: 'Area where previews of the upload files are displayed.'
+};
+this.desc.optPerTpl[4] = {
+    selc: '.swac_upload_status',
+    desc: 'Table displaying upload status information. Required when using status table functions.'
+};
+this.desc.optPerTpl[5] = {
+    selc: '.swac_upload_forUpload',
+    desc: 'Container for files selected for upload.'
+};
+this.desc.optPerTpl[6] = {
+    selc: '.swac_upload_result_savebtn',
+    desc: 'Button to save upload results.'
+};
+this.desc.optPerTpl[7] = {
+    selc: '.swac_upload_camcapture_link',
+    desc: 'Element to activate camera capture.'
+};
+this.desc.optPerTpl[8] = {
+    selc: '.swac_upload_devicelist',
+    desc: 'Element for selecting available capture devices.'
+};
+this.desc.optPerTpl[9] = {
+    selc: '.swac_upload_recording_canvas',
+    desc: 'Canvas element used for camera capture.'
+};
+this.desc.optPerTpl[10] = {
+    selc: '.swack_upload_takephoto',
+    desc: 'Button to capture a photo.'
+};
+this.desc.optPerTpl[11] = {
+    selc: '.swac_upload_capvideo',
+    desc: 'Element used for video capture.'
+};
 
         this.desc.reqPerSet[0] = {
             name: 'id',
