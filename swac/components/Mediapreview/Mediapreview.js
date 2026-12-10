@@ -49,13 +49,13 @@ export default class Mediapreview extends View {
             desc: 'Area with the page navigation. Shown when the option navigation is active.'
         };
         this.desc.optPerTpl[2] = {
-            selc: '.swac_mediapreview_first',
-            desc: 'Button that shows the first page.'
-        };
+    selc: '.swac_mediapreview_first',
+    desc: 'Button that shows the first page.'
+};
         this.desc.optPerTpl[3] = {
-            selc: '.swac_mediapreview_prev',
-            desc: 'Button that shows the previous page.'
-        };
+    selc: '.swac_mediapreview_prev',
+    desc: 'Button that shows the previous page.'
+};
         this.desc.optPerTpl[4] = {
             selc: '.swac_mediapreview_next',
             desc: 'Button that shows the next page.'
@@ -105,9 +105,53 @@ export default class Mediapreview extends View {
             desc: 'Element for the time of the first medium. .swac_mediapreview_timeaxis_end for the time of the last medium.'
         };
         this.desc.optPerTpl[16] = {
-            selc: '.swac_mediapreview_timetoggle',
-            desc: 'Button that shows or hides the navigation by time. Only shown when the media are navigated by timestamp.'
-        };
+    selc: '.swac_mediapreview_timetoggle',
+    desc: 'Button that shows or hides the navigation by time. Only shown when the media are navigated by timestamp.'
+};
+this.desc.optPerTpl[17] = {
+    selc: '.swac_mediapreview_play',
+    desc: 'Button to start or pause media playback.'
+};
+this.desc.optPerTpl[18] = {
+    selc: '.swac_mediapreview_playspeed',
+    desc: 'Element for controlling the playback speed.'
+};
+this.desc.optPerTpl[19] = {
+    selc: '.swac_mediapreview_jumpback',
+    desc: 'Button to jump backwards in time.'
+};
+this.desc.optPerTpl[20] = {
+    selc: '.swac_mediapreview_timepoint',
+    desc: 'Input element for selecting a specific time point.'
+};
+this.desc.optPerTpl[21] = {
+    selc: '.swac_mediapreview_goto',
+    desc: 'Button to navigate to the selected time point.'
+};
+this.desc.optPerTpl[22] = {
+    selc: '.swac_mediapreview_jumpfwd',
+    desc: 'Button to jump forwards in time.'
+};
+this.desc.optPerTpl[23] = {
+    selc: '.swac_mediapreview_timeaxis',
+    desc: 'Container for the time axis navigation.'
+};
+this.desc.optPerTpl[24] = {
+    selc: '.swac_mediapreview_timeaxis_page',
+    desc: 'Element indicating the currently displayed page on the time axis.'
+};
+this.desc.optPerTpl[25] = {
+    selc: '.swac_mediapreview_timeaxis_hover',
+    desc: 'Element indicating the time point under the mouse.'
+};
+this.desc.optPerTpl[26] = {
+    selc: '.swac_mediapreview_timeaxis_range',
+    desc: 'Element displaying the time range.'
+};
+this.desc.optPerTpl[27] = {
+    selc: '.swac_mediapreview_timeaxis_end',
+    desc: 'Element displaying the time of the last medium.'
+};
         this.desc.reqPerSet[0] = {
             name: 'id',
             desc: 'The attribute id is required for the component to work properly.'
@@ -177,9 +221,10 @@ export default class Mediapreview extends View {
         if (options.navigation === undefined)
             this.options.navigation = true;
         this.desc.opts[5] = {
-            name: "pageSize",
-            desc: "Number of media per page. Default is the size given in the WHERE clause, otherwise 25."
-        };
+    name: "pageSize",
+    type: "Number",
+    desc: "Number of media per page. Default is the size given in the WHERE clause, otherwise 25."
+};
         if (!options.pageSize)
             this.options.pageSize = null;
         this.desc.opts[6] = {

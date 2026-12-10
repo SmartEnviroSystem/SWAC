@@ -26,10 +26,14 @@ export default class Form extends View {
             desc: 'Form to create new trigger'
         };
         this.desc.reqPerTpl[0] = {
-            selc: 'form',
-            desc: 'Form element with input elements. Any input element value will be send with the name from the input elemtns name attribute.'
-        };
+    selc: 'form',
+    desc: 'Form element with input elements. Any input element value will be send with the name from the input elemtns name attribute.'
+};
 
+this.desc.optPerTpl[0] = {
+    selc: '.trigger-id-input',
+    desc: 'Input element for the trigger ID in the web push notification form.'
+};
         this.desc.opts[0] = {
             name: "target",
             desc: "Target URL or sourcename where to send form data. Data is send to this URL with POST method and JSON payload. Note: If this options is not set and a FROM clause is defined data will be send to that source.",

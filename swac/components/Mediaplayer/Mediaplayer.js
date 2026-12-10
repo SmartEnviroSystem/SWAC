@@ -109,9 +109,10 @@ export default class Mediaplayer extends View {
             desc: 'Element where to place medias additional informations.'
         }
         this.desc.reqPerTpl[19] = {
-            selc: '.swac_mediaplayer_license',
-            desc: 'Element where to place medias license information.'
-        }
+    selc: '.swac_mediaplayer_license',
+    desc: 'Element where to place medias license information.'
+};
+
 
 
         this.desc.optPerTpl[0] = {
@@ -179,9 +180,45 @@ export default class Mediaplayer extends View {
             desc: 'Button where media could be downloaded.'
         }
         this.desc.optPerTpl[16] = {
-            selc: '.swac_mediaplayer_save',
-            desc: 'Button where changes to the playlist can be saved.'
-        }
+    selc: '.swac_mediaplayer_save',
+    desc: 'Button where changes to the playlist can be saved.'
+};
+this.desc.optPerTpl[17] = {
+    selc: '.swac_mediaplayer_error',
+    desc: 'Element displaying media playback errors.'
+};
+this.desc.optPerTpl[18] = {
+    selc: '.swac_mediaplayer_title',
+    desc: 'Element displaying the media title.'
+};
+this.desc.optPerTpl[19] = {
+    selc: '.swac_mediaplayer_timeBtn',
+    desc: 'Button to toggle time display.'
+};
+this.desc.optPerTpl[20] = {
+    selc: '.timetog',
+    desc: 'Element used for switching the time display.'
+};
+this.desc.optPerTpl[21] = {
+    selc: '.swac_mediaplayer_curtitletime',
+    desc: 'Element displaying the current playback time.'
+};
+this.desc.optPerTpl[22] = {
+    selc: '.swac_mediaplayer_wholetitletime',
+    desc: 'Element displaying the total duration of the current media.'
+};
+this.desc.optPerTpl[23] = {
+    selc: '.swac_mediaplayer_makeoffline',
+    desc: 'Element for making media available offline.'
+};
+this.desc.optPerTpl[24] = {
+    selc: '.swac_repeatedContainer',
+    desc: 'Container for repeated media elements.'
+};
+this.desc.reqPerTpl[20] = {
+    selc: '.swac_mediaplayer_loopBtn',
+    desc: 'Button to toggle loop playback.'
+};
 
 
 
