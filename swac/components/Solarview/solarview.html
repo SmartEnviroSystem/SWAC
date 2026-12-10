@@ -1,0 +1,124 @@
+<div class="sv">
+    <!-- Auswahl (Aufbau wie solarview-concept/mockup/index.html) -->
+    <section class="sv-box sv-controls">
+        <div class="sv-controls-row">
+            <label class="sv-control">
+                <span class="sv-label" swac_lang="Solarview.location">Ort</span>
+                <select class="sv-input sv-location"></select>
+            </label>
+            <div class="sv-control sv-manual" hidden>
+                <span class="sv-label" swac_lang="Solarview.latlon">Breite / Länge (°)</span>
+                <div class="sv-inline">
+                    <input class="sv-input sv-lat" type="number" step="0.0001" min="-90" max="90">
+                    <input class="sv-input sv-lon" type="number" step="0.0001" min="-180" max="180">
+                    <select class="sv-input sv-manual-zone">
+                        <option>Europe/Berlin</option>
+                        <option>UTC</option>
+                        <option>Europe/London</option>
+                        <option>Europe/Oslo</option>
+                        <option>America/New_York</option>
+                        <option>America/Denver</option>
+                        <option>Asia/Tokyo</option>
+                        <option>Australia/Sydney</option>
+                    </select>
+                </div>
+            </div>
+            <div class="sv-control">
+                <span class="sv-label" swac_lang="Solarview.date">Datum</span>
+                <div class="sv-inline">
+                    <div class="sv-btn-group">
+                        <button class="sv-btn sv-prev" type="button">‹</button>
+                        <input class="sv-input sv-date" type="date" min="1800-01-01" max="2100-12-31">
+                        <button class="sv-btn sv-next" type="button">›</button>
+                    </div>
+                    <button class="sv-btn sv-today" type="button" swac_lang="Solarview.today">Heute</button>
+                </div>
+            </div>
+            <div class="sv-control sv-control--time">
+                <span class="sv-label"><span swac_lang="Solarview.time">Uhrzeit</span> <span
+                        class="sv-zone"></span></span>
+                <div class="sv-inline">
+                    <input class="sv-time" type="range" min="0" max="1435" step="5" value="720">
+                    <output class="sv-time-out">12:00</output>
+                    <button class="sv-btn sv-now" type="button" swac_lang="Solarview.now">Jetzt</button>
+                    <button class="sv-btn sv-play" type="button" aria-pressed="false">▶</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="sv-controls-row sv-controls-row--small">
+            <label class="sv-check"><input type="checkbox" class="sv-compare" checked> <span
+                    swac_lang="Solarview.comparelong">Vergleichsbahnen (längster und kürzester Tag,
+                    Tagundnachtgleiche)</span></label>
+
+            <!-- Smartphone compass -->
+            <button class="sv-btn sv-compass-toggle" type="button" aria-pressed="false"
+                swac_lang="Solarview.compassenable">
+                Kompass aktivieren
+            </button>
+            <span class="sv-compass-status" role="status"></span>
+            <output class="sv-compass-heading" hidden></output>
+        </div>
+
+        <div class="sv-controls-row sv-controls-row--small sv-attrs-row">
+            <span class="sv-label" swac_lang="Solarview.measurements">Messwerte</span>
+            <div class="sv-attrs" role="group"></div>
+        </div>
+        <p class="sv-notice" hidden></p>
+    </section>
+
+    <!-- Kennzahlen -->
+    <section class="sv-kpis" aria-live="polite"></section>
+
+    <!-- Diagramme -->
+    <div class="sv-grid">
+        <section class="sv-box sv-card">
+            <div class="sv-card-title" role="heading" aria-level="2" swac_lang="Solarview.chartpolar">
+                Sonnenstandsdiagramm</div>
+            <svg class="sv-polar" viewBox="0 0 400 400" role="img"></svg>
+            <div class="sv-legend sv-legend--polar"></div>
+        </section>
+        <div class="sv-stack">
+            <section class="sv-box sv-card">
+                <div class="sv-card-title" role="heading" aria-level="2" swac_lang="Solarview.charttime">Sonnenhöhe über
+                    der Uhrzeit</div>
+                <svg class="sv-elev" viewBox="0 0 640 220" role="img"></svg>
+                <div class="sv-legend sv-legend--elev"></div>
+            </section>
+            <section class="sv-box sv-card sv-card--radiation" hidden>
+                <div class="sv-card-title" role="heading" aria-level="2"><span
+                        swac_lang="Solarview.radiation">Einstrahlung</span> <span class="sv-radiation-name"></span>
+                </div>
+                <svg class="sv-ghi" viewBox="0 0 640 240" role="img"></svg>
+                <div class="sv-legend sv-legend--ghi"></div>
+            </section>
+            <section class="sv-box sv-card sv-card--other" hidden>
+                <div class="sv-card-title" role="heading" aria-level="2" swac_lang="Solarview.othermeasurements">Weitere
+                    Messwerte</div>
+                <div class="sv-other"></div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Vergleichstage -->
+    <section class="sv-box sv-card">
+        <div class="sv-card-title" role="heading" aria-level="2" swac_lang="Solarview.compare">Vergleichstage</div>
+        <div class="sv-table-wrap">
+            <table class="sv-table">
+                <thead>
+                    <tr class="sv-compare-head"></tr>
+                </thead>
+                <tbody class="sv-compare-body"></tbody>
+            </table>
+        </div>
+        <p class="sv-footnote" swac_lang="Solarview.comparenote">Klick auf eine Zeile öffnet diesen Tag.
+            „Tagundnachtgleiche“ ist eine Näherung für einen mittleren Tag.</p>
+    </section>
+
+    <p class="sv-status"></p>
+    <p class="sv-links"><a href="#" class="sv-cal-link" swac_lang="Solarview.calendarlink">Diagramm-Kalender dieses
+            Monats</a></p>
+
+    <div class="sv-tooltip" role="tooltip" hidden></div>
+    <div class="sv-toast" role="status" hidden></div>
+</div>
