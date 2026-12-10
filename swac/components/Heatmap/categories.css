@@ -52,6 +52,8 @@
 .heatmap-categories.heatmap-fill .heatmap-tile { width: 100%; height: 2.25rem; }
 .heatmap-tile:focus-visible { outline: 3px solid #171717; outline-offset: -4px; }
 .heatmap-status {
+    /* Texts like percentages fit into small tiles */
+    font-size: .7rem;
     max-width: 90%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -63,3 +65,8 @@
     height: 1em;
     border: 1px solid #666;
 }
+/* Option rowToggle: eye button at the end of the row, a hidden row only keeps its name and the button */
+.heatmap-categories .heatmap-toggle-col { width: 2rem; }
+.heatmap-row-toggle { width: 1.75rem; height: 1.75rem; vertical-align: top; }
+.heatmap-row-hidden .heatmap-tile { visibility: hidden; }
+.heatmap-row-hidden th { opacity: .45; }

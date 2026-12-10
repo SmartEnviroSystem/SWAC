@@ -5,7 +5,8 @@ export default class Heatmap extends Present {
 
     constructor(options = {}) {
         let heatmapOptions = Object.assign({mode: 'numbers', categories: {}, rowLabelAttribute: 'name',
-            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false}, options);
+            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: [],
+            cornerLabel: null, cellText: null}, options);
         // Present's component-specific plugins are not located in Heatmap/plugins.
         if (!heatmapOptions.plugins)
             heatmapOptions.plugins = new Map();
@@ -65,7 +66,31 @@ export default class Heatmap extends Present {
             desc: 'If true the category columns share the whole width, but get not narrower than the compact tiles (then the grid scrolls). Default false.',
             example: true
         };
+        this.desc.opts[7] = {
+            name: 'rowToggle',
+            desc: 'Category mode: true or a list of set ids. These rows get an eye button at their end that hides or shows the row. Default false.',
+            type: 'Boolean|Array'
+        };
+        this.desc.opts[8] = {
+            name: 'hiddenRows',
+            desc: 'Category mode: ids of the sets whose rows are shown hidden (only the name and the eye button). The eye button updates the list.',
+            type: 'Array',
+            example: [3, 7]
+        };
+        this.desc.opts[9] = {
+            name: 'cornerLabel',
+            desc: 'Category mode: text of the top left cell above the row names, e.g. what the columns are (Month, Day, Hour). Default is rowLabelAttribute.',
+            type: 'String',
+            example: 'Month'
+        };
+        this.desc.opts[10] = {
+            name: 'cellText',
+            desc: 'Category mode: function (set, column) returning a short text shown in the tile instead of the icon, e.g. a percentage, or null for none. The text is also added to the tooltip.',
+            type: 'Function',
+            example: '(set, column) => null'
+        };
         this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
+        this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_row_toggled', desc: 'Row hidden or shown with the eye button. Event detail contains set and hidden (true if the row is hidden now).'});
         
     }
 
@@ -74,6 +99,11 @@ export default class Heatmap extends Present {
             return super.init().then(() => {
                 this.renderCategoryLegend();
                 this.categoryClick = event => {
+                    const toggle = event.target.closest('.heatmap-row-toggle');
+                    if (toggle && this.requestor.contains(toggle)) {
+                        this.toggleRow(toggle.closest('tr'));
+                        return;
+                    }
                     const button = event.target.closest('.heatmap-tile');
                     if (!button || !this.requestor.contains(button))
                         return;
@@ -273,9 +303,15 @@ export default class Heatmap extends Present {
                 th.textContent = key;
                 header.append(th);
             }
+            // Column of the eye buttons
+            if (this.options.rowToggle) {
+                const th = document.createElement('th');
+                th.className = 'heatmap-toggle-col';
+                header.append(th);
+            }
             this.categoryColumns = columns;
             table.classList.toggle('heatmap-fill', this.options.fillWidth);
-            table.style.minWidth = this.options.fillWidth ? 'calc(14rem + ' + (columns.length * 1.95) + 'rem)' : '';
+            table.style.minWidth = this.options.fillWidth ? 'calc(' + (this.options.rowToggle ? 16 : 14) + 'rem + ' + (columns.length * 1.95) + 'rem)' : '';
         }
         for (const row of changed ? rows : this.dirtyRows) {
             const set = row.swac_dataset;
@@ -294,21 +330,73 @@ export default class Heatmap extends Present {
                 }
                 const status = this.categoryStatus(set[key]);
                 button.style.backgroundColor = status.color;
-                const title = [heading.textContent, key, status.label].join(' · ');
+                const text = this.options.cellText ? this.options.cellText(set, key) : null;
+                const title = [heading.textContent, key, status.label].concat(text ? [text] : []).join(' · ');
                 button.title = title;
                 button.setAttribute('aria-label', title);
                 const mark = document.createElement('span');
                 mark.className = 'heatmap-status';
                 // The tile is filled with the category colour, the icon gets its contrast colour
                 mark.style.color = Colorcalculations.calculateContrastColor(status.color);
-                // A category without icon only shows its colour, unknown values show their name
-                if (status.icon)
+                // A text of the page wins over the icon. A category without icon only
+                // shows its colour, unknown values show their name.
+                if (text)
+                    mark.textContent = text;
+                else if (status.icon)
                     mark.setAttribute('uk-icon', status.icon);
                 else if (set[key] !== null && !Object.hasOwn(this.options.categories, set[key]))
                     mark.textContent = status.label;
                 button.replaceChildren(mark);
             });
+            this.renderRowToggle(row, columns.length + 1);
         }
+    }
+
+    /**
+     * Adds the eye button at the end of the row, if the option rowToggle names the row.
+     *
+     * @param {HTMLTableRowElement} row Row of a set
+     * @param {Number} index Index of the cell after the tiles
+     */
+    renderRowToggle(row, index) {
+        const set = row.swac_dataset;
+        const toggleable = this.options.rowToggle === true
+                || (Array.isArray(this.options.rowToggle) && this.options.rowToggle.includes(set.id));
+        if (!toggleable)
+            return;
+        let toggle = row.cells[index]?.firstElementChild;
+        if (!toggle) {
+            toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'uk-icon-button heatmap-row-toggle';
+            row.insertCell().append(toggle);
+        }
+        const hidden = this.options.hiddenRows.includes(set.id);
+        row.classList.toggle('heatmap-row-hidden', hidden);
+        const lang = SWAC.lang.dict.Heatmap;
+        toggle.title = hidden ? lang.showRow : lang.hideRow;
+        toggle.setAttribute('aria-label', toggle.title + ': ' + row.cells[0].textContent);
+        toggle.setAttribute('aria-pressed', String(hidden));
+        // A new element, UIkit draws the icon of new elements
+        const icon = document.createElement('span');
+        icon.setAttribute('uk-icon', hidden ? 'eye-slash' : 'eye');
+        toggle.replaceChildren(icon);
+    }
+
+    /**
+     * Hides or shows the row and tells the page.
+     *
+     * @param {HTMLTableRowElement} row Row of a set
+     */
+    toggleRow(row) {
+        const set = row.swac_dataset;
+        const hidden = !this.options.hiddenRows.includes(set.id);
+        this.options.hiddenRows = hidden ? this.options.hiddenRows.concat([set.id])
+                : this.options.hiddenRows.filter(id => id !== set.id);
+        this.renderRowToggle(row, this.categoryColumns.length + 1);
+        this.requestor.dispatchEvent(new CustomEvent('swac_' + this.requestor.id + '_heatmap_row_toggled', {
+            bubbles: true, detail: {set, hidden}
+        }));
     }
 
     categoryStatus(value) {
@@ -324,7 +412,7 @@ export default class Heatmap extends Present {
 
     renderCategoryLegend() {
         const legend = this.requestor.querySelector('.heatmap-category-legend');
-        this.requestor.querySelector('.heatmap-categories thead th').textContent = this.options.rowLabelAttribute;
+        this.requestor.querySelector('.heatmap-categories thead th').textContent = this.options.cornerLabel ?? this.options.rowLabelAttribute;
         legend.replaceChildren();
         for (const value of [...Object.keys(this.options.categories).filter(key => key !== 'normal'), null, undefined]) {
             const status = this.categoryStatus(value);
