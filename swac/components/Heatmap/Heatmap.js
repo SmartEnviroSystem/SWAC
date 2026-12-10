@@ -5,7 +5,8 @@ export default class Heatmap extends Present {
 
     constructor(options = {}) {
         let heatmapOptions = Object.assign({mode: 'numbers', categories: {}, rowLabelAttribute: 'name',
-            renderPageSize: 50, lazyLoadMode: 'end'}, options);
+            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: [],
+            cornerLabel: null, cellText: null}, options);
         // Present's component-specific plugins are not located in Heatmap/plugins.
         if (!heatmapOptions.plugins)
             heatmapOptions.plugins = new Map();
@@ -31,6 +32,7 @@ export default class Heatmap extends Present {
         this.pendingRows = new Set();
         this.dirtyRows = new Set();
         this.categoryColumns = [];
+        this.hiddenColorValues = new Map();
         this.desc.opts[1] = {
             name: 'datadescription',
             desc: 'Datadescription ID without #. Required in numeric mode.',
@@ -38,21 +40,57 @@ export default class Heatmap extends Present {
         };
         this.desc.opts[2] = {
             name: 'renderPageSize',
-            desc: 'Rows rendered per page. Defaults to 50. Use 0 to render all rows.'
+            desc: 'Rows rendered per page. Defaults to 50. Use 0 to render all rows.',
+            example: 100
         };
         this.desc.opts[3] = {
             name: 'mode',
-            desc: 'Default: numbers. Use categories for device and period statuses.'
+            desc: 'Default: numbers. Use categories for device and period statuses.',
+            example: 'categories'
         };
         this.desc.opts[4] = {
             name: 'categories',
-            desc: 'Category keys mapped to {label, color, icon?}. Null means normal (styled by the key normal, if given), an absent value means no data.'
+            desc: 'Category keys mapped to {label, color, icon?}. Without icon the tile only shows the colour. Null means normal (styled by the key normal, if given), an absent value means no data.',
+            example: {
+                normal: {label: 'Normal', color: '#b7e4c7'},
+                warning: {label: 'Warning', color: '#ffd166', icon: 'warning'}
+            }
         };
         this.desc.opts[5] = {
             name: 'rowLabelAttribute',
-            desc: 'Category row heading attribute. Defaults to name.'
+            desc: 'Category row heading attribute. Defaults to name.',
+            example: 'device'
         };
-        this.desc.events.push({name: 'heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
+        this.desc.opts[6] = {
+            name: 'fillWidth',
+            desc: 'If true the category columns share the whole width, but get not narrower than the compact tiles (then the grid scrolls). Default false.',
+            example: true
+        };
+        this.desc.opts[7] = {
+            name: 'rowToggle',
+            desc: 'Category mode: true or a list of set ids. These rows get an eye button at their end that hides or shows the row. Default false.',
+            type: 'Boolean|Array'
+        };
+        this.desc.opts[8] = {
+            name: 'hiddenRows',
+            desc: 'Category mode: ids of the sets whose rows are shown hidden (only the name and the eye button). The eye button updates the list.',
+            type: 'Array',
+            example: [3, 7]
+        };
+        this.desc.opts[9] = {
+            name: 'cornerLabel',
+            desc: 'Category mode: text of the top left cell above the row names, e.g. what the columns are (Month, Day, Hour). Default is rowLabelAttribute.',
+            type: 'String',
+            example: 'Month'
+        };
+        this.desc.opts[10] = {
+            name: 'cellText',
+            desc: 'Category mode: function (set, column) returning a short text shown in the tile instead of the icon, e.g. a percentage, or null for none. The text is also added to the tooltip.',
+            type: 'Function',
+            example: '(set, column) => null'
+        };
+        this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
+        this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_row_toggled', desc: 'Row hidden or shown with the eye button. Event detail contains set and hidden (true if the row is hidden now).'});
         
     }
 
@@ -61,6 +99,11 @@ export default class Heatmap extends Present {
             return super.init().then(() => {
                 this.renderCategoryLegend();
                 this.categoryClick = event => {
+                    const toggle = event.target.closest('.heatmap-row-toggle');
+                    if (toggle && this.requestor.contains(toggle)) {
+                        this.toggleRow(toggle.closest('tr'));
+                        return;
+                    }
                     const button = event.target.closest('.heatmap-tile');
                     if (!button || !this.requestor.contains(button))
                         return;
@@ -85,6 +128,18 @@ export default class Heatmap extends Present {
                     thisRef.renderColors();
             };
             legend.addEventListener('change', thisRef.legendChangeHandler);
+            thisRef.legendVisibilityHandler = event => {
+                const {attribute, value, color, hidden} = event.detail || {};
+                if (!attribute || value === undefined)
+                    return;
+                const key = attribute + '\u0000' + value;
+                if (hidden)
+                    thisRef.hiddenColorValues.set(key, {attribute, color});
+                else
+                    thisRef.hiddenColorValues.delete(key);
+                thisRef.applyColorVisibility();
+            };
+            legend.addEventListener('swac_Datadescription_' + legend.id + '_visibility', thisRef.legendVisibilityHandler);
             window.swac.reactions.addReaction(function () {
                 thisRef.renderColors();
             }, thisRef.requestor.id, thisRef.options.datadescription);
@@ -96,8 +151,31 @@ export default class Heatmap extends Present {
         if (set && template.hasAttribute('data-heatmap-number')) {
             const cell = template.parentElement.lastElementChild;
             cell.hidden = false;
-            cell.textContent = set[attribute] ?? '';
             cell.title = attribute;
+            cell.textContent = document.getElementById(this.options.datadescription)
+                    .swac_comp.formatLegendValue(set[attribute] ?? '');
+        }
+    }
+
+    applyColorVisibility() {
+        const normalize = color => {
+            const probe = document.createElement('span');
+            probe.style.color = color;
+            document.body.append(probe);
+            const result = getComputedStyle(probe).color;
+            probe.remove();
+            return result;
+        };
+        const hiddenColors = new Map();
+        for (const {attribute, color} of this.hiddenColorValues.values()) {
+            if (!hiddenColors.has(attribute))
+                hiddenColors.set(attribute, new Set());
+            hiddenColors.get(attribute).add(normalize(color));
+        }
+        for (const row of this.requestor.querySelectorAll('.swac_repeatedForSet')) {
+            const hide = [...row.querySelectorAll('.swac_repeatedForValue[swac_attrname]')].some(cell =>
+                hiddenColors.get(cell.getAttribute('swac_attrname'))?.has(getComputedStyle(cell).backgroundColor));
+            row.hidden = hide;
         }
     }
 
@@ -164,7 +242,8 @@ export default class Heatmap extends Present {
             for (const cell of row.querySelectorAll('.swac_repeatedForValue[data-heatmap-number]')) {
                 const name = cell.getAttribute('swac_attrname');
                 if (attribute === undefined || name === attribute)
-                    cell.textContent = set[name] ?? '';
+                    cell.textContent = document.getElementById(this.options.datadescription)
+                            .swac_comp.formatLegendValue(set[name] ?? '');
             }
         }
     }
@@ -224,7 +303,15 @@ export default class Heatmap extends Present {
                 th.textContent = key;
                 header.append(th);
             }
+            // Column of the eye buttons
+            if (this.options.rowToggle) {
+                const th = document.createElement('th');
+                th.className = 'heatmap-toggle-col';
+                header.append(th);
+            }
             this.categoryColumns = columns;
+            table.classList.toggle('heatmap-fill', this.options.fillWidth);
+            table.style.minWidth = this.options.fillWidth ? 'calc(' + (this.options.rowToggle ? 16 : 14) + 'rem + ' + (columns.length * 1.95) + 'rem)' : '';
         }
         for (const row of changed ? rows : this.dirtyRows) {
             const set = row.swac_dataset;
@@ -243,20 +330,73 @@ export default class Heatmap extends Present {
                 }
                 const status = this.categoryStatus(set[key]);
                 button.style.backgroundColor = status.color;
-                const title = [heading.textContent, key, status.label].join(' · ');
+                const text = this.options.cellText ? this.options.cellText(set, key) : null;
+                const title = [heading.textContent, key, status.label].concat(text ? [text] : []).join(' · ');
                 button.title = title;
                 button.setAttribute('aria-label', title);
                 const mark = document.createElement('span');
                 mark.className = 'heatmap-status';
                 // The tile is filled with the category colour, the icon gets its contrast colour
                 mark.style.color = Colorcalculations.calculateContrastColor(status.color);
-                if (status.icon)
+                // A text of the page wins over the icon. A category without icon only
+                // shows its colour, unknown values show their name.
+                if (text)
+                    mark.textContent = text;
+                else if (status.icon)
                     mark.setAttribute('uk-icon', status.icon);
-                else if (set[key] !== null)
+                else if (set[key] !== null && !Object.hasOwn(this.options.categories, set[key]))
                     mark.textContent = status.label;
                 button.replaceChildren(mark);
             });
+            this.renderRowToggle(row, columns.length + 1);
         }
+    }
+
+    /**
+     * Adds the eye button at the end of the row, if the option rowToggle names the row.
+     *
+     * @param {HTMLTableRowElement} row Row of a set
+     * @param {Number} index Index of the cell after the tiles
+     */
+    renderRowToggle(row, index) {
+        const set = row.swac_dataset;
+        const toggleable = this.options.rowToggle === true
+                || (Array.isArray(this.options.rowToggle) && this.options.rowToggle.includes(set.id));
+        if (!toggleable)
+            return;
+        let toggle = row.cells[index]?.firstElementChild;
+        if (!toggle) {
+            toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'uk-icon-button heatmap-row-toggle';
+            row.insertCell().append(toggle);
+        }
+        const hidden = this.options.hiddenRows.includes(set.id);
+        row.classList.toggle('heatmap-row-hidden', hidden);
+        const lang = SWAC.lang.dict.Heatmap;
+        toggle.title = hidden ? lang.showRow : lang.hideRow;
+        toggle.setAttribute('aria-label', toggle.title + ': ' + row.cells[0].textContent);
+        toggle.setAttribute('aria-pressed', String(hidden));
+        // A new element, UIkit draws the icon of new elements
+        const icon = document.createElement('span');
+        icon.setAttribute('uk-icon', hidden ? 'eye-slash' : 'eye');
+        toggle.replaceChildren(icon);
+    }
+
+    /**
+     * Hides or shows the row and tells the page.
+     *
+     * @param {HTMLTableRowElement} row Row of a set
+     */
+    toggleRow(row) {
+        const set = row.swac_dataset;
+        const hidden = !this.options.hiddenRows.includes(set.id);
+        this.options.hiddenRows = hidden ? this.options.hiddenRows.concat([set.id])
+                : this.options.hiddenRows.filter(id => id !== set.id);
+        this.renderRowToggle(row, this.categoryColumns.length + 1);
+        this.requestor.dispatchEvent(new CustomEvent('swac_' + this.requestor.id + '_heatmap_row_toggled', {
+            bubbles: true, detail: {set, hidden}
+        }));
     }
 
     categoryStatus(value) {
@@ -272,7 +412,7 @@ export default class Heatmap extends Present {
 
     renderCategoryLegend() {
         const legend = this.requestor.querySelector('.heatmap-category-legend');
-        this.requestor.querySelector('.heatmap-categories thead th').textContent = this.options.rowLabelAttribute;
+        this.requestor.querySelector('.heatmap-categories thead th').textContent = this.options.cornerLabel ?? this.options.rowLabelAttribute;
         legend.replaceChildren();
         for (const value of [...Object.keys(this.options.categories).filter(key => key !== 'normal'), null, undefined]) {
             const status = this.categoryStatus(value);
@@ -280,14 +420,8 @@ export default class Heatmap extends Present {
             const swatch = document.createElement('span');
             swatch.className = 'heatmap-swatch';
             swatch.style.backgroundColor = status.color;
-            entry.append(swatch);
-            if (status.icon) {
-                const icon = document.createElement('span');
-                icon.setAttribute('uk-icon', status.icon);
-                icon.setAttribute('aria-hidden', 'true');
-                entry.append(icon);
-            }
-            entry.append(document.createTextNode(status.label));
+            // Only the colour, the icons are shown in the tiles
+            entry.append(swatch, document.createTextNode(status.label));
             legend.append(entry);
         }
     }
@@ -324,11 +458,13 @@ export default class Heatmap extends Present {
                 this.legendWorker = null;
                 this.updateLegend(legend, data);
                 this.formatColors(legend);
+                this.applyColorVisibility();
             };
             worker.postMessage(columns);
             return;
         }
         this.formatColors(legend);
+        this.applyColorVisibility();
     }
 
     formatColors(legend) {
@@ -367,11 +503,12 @@ export default class Heatmap extends Present {
                 let valid = true;
                 for (let field of legend.requestor.querySelectorAll('[data-statistic]')) {
                     let input = field.parentNode.querySelector('.swac_datadescription_value_value');
-                    if (!input || input.value.trim() === '' || !Number.isFinite(Number(input.value))) {
+                    let value = input?.dataset.valueKey ?? input?.value;
+                    if (!input || value.trim() === '' || !Number.isFinite(Number(value))) {
                         valid = false;
                         break;
                     }
-                    manual.values[String(Number(input.value))] = {
+                    manual.values[String(Number(value))] = {
                         col: field.value || field.getAttribute('data-color'),
                         txt: field.getAttribute('data-label')
                     };
@@ -388,7 +525,7 @@ export default class Heatmap extends Present {
                 };
                 let definition = {
                     txt_title: attribute,
-                    txt_desc: min + ' - ' + max,
+                    txt_desc: legend.formatLegendValue(min) + ' - ' + legend.formatLegendValue(max),
                     visualise: true,
                     autoCalculate: true,
                     minValue: min,

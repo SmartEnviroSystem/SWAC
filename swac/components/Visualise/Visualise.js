@@ -81,14 +81,18 @@ export default class Visualise extends View {
             selc: '.swac_visualise_legend_name',
             desc: '(deprecated) Element where to insert the name of an attribute.'
         }
-        this.desc.optPerTpl[8] = {
-            selc: '.swac_visualise_legend_value',
-            desc: '(deprecated) Element where to insert the value of an attribute.'
-        }
-        this.desc.optPerPage[0] = {
-            selc: '.swac_visualise_attributions',
-            desc: 'Element where attributions should be placed'
-        };
+       this.desc.optPerTpl[8] = {
+    selc: '.swac_visualise_legend_value',
+    desc: '(deprecated) Element where to insert the value of an attribute.'
+};
+this.desc.optPerTpl[9] = {
+    selc: '.swac_visualise_values',
+    desc: 'Container for displaying visualised attribute values.'
+};
+this.desc.optPerPage[0] = {
+    selc: '.swac_visualise_attributions',
+    desc: 'Element where attributions should be placed'
+};
 
         this.desc.opts[0] = {
             name: 'visus',

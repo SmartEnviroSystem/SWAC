@@ -17,9 +17,9 @@ export default class Sync extends View {
             desc: 'Simple synchronisation dialog.'
         };
         this.desc.reqPerTpl[0] = {
-            selc: '[name="swac_sync_done"]',
-            desc: 'Shows the number of allready synced datasets.'
-        };
+    selc: '[name="swac_sync_done"]',
+    desc: 'Shows the number of allready synced datasets.'
+};
         this.desc.reqPerTpl[1] = {
             selc: '[name="swac_sync_avail"]',
             desc: 'Shows the number of available datasets.'
@@ -32,22 +32,29 @@ export default class Sync extends View {
             selc: '.swac_sync_startbtn',
             desc: 'Button to start syncronisation.'
         };
-        this.desc.optPerTpl[0] = {
-            selc: '.swac_sync_repeatForError',
-            desc: 'Aera to repeat for every error.'
-        };
+       this.desc.optPerTpl[0] = {
+    selc: '.swac_sync_repeatForError',
+    desc: 'Aera to repeat for every error.'
+};
+
+this.desc.optPerTpl[1] = {
+    selc: '.swac_sync_stopbtn',
+    desc: 'Button to stop the synchronisation process.'
+};
 
         this.desc.opts[0] = {
-            name: "syncTest",
-            desc: "URL to get status of synctarget. Awaits a state below 400."
-        };
+    name: "syncTest",
+    type: "String",
+    desc: "URL to get status of synctarget. Awaits a state below 400."
+};
         if (!options.syncTest)
             this.options.syncTest = null;
 
         this.desc.opts[1] = {
-            name: "syncTarget",
-            desc: "URL where to send the datasets"
-        };
+    name: "syncTarget",
+    type: "String",
+    desc: "URL where to send the datasets"
+};
         if (!options.syncTarget)
             this.options.syncTarget = null;
 
