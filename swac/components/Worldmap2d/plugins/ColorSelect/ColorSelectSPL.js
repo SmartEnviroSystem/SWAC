@@ -17,7 +17,7 @@ export default class ColorSelectSPL extends Plugin {
     constructor(options = {}) {
         super(options);
         this.name = 'Worldmap2d/plugins/ColorSelect';
-        this.desc.text = 'Bundles the coloring of markers and areas: the attribute set by the administrator, the selection by the user and the legend. The colors are taken from the datadescription. Needs the datadescription option of the map. Options can be given in the plugins entry of the map.';
+        this.desc.text = 'Bundles the coloring of markers and areas: the attribute set by the administrator, the selection by the user and the legend. The colors are taken from the datadescription. Needs the datadescription option of the map. Options can be given in the plugins entry of the map. If the datadescription contains a unit for the attribute (ATTRIBUTENAME.unit, e.g. "%", and optional ATTRIBUTENAME.txt_unit, e.g. "reflectance in percent"), the legend shows the values with this unit and a line naming the unit.';
 
         this.desc.templates[0] = {
             name: 'colorselect',
@@ -298,10 +298,11 @@ export default class ColorSelectSPL extends Plugin {
             let labelsElem = document.createElement('div');
             labelsElem.classList.add('colorselect-gradient-labels');
             labelsElem.innerHTML = '<span></span><span></span>';
-            labelsElem.children[0].textContent = min;
-            labelsElem.children[1].textContent = max;
+            labelsElem.children[0].textContent = this.formatValue(min, desc.unit);
+            labelsElem.children[1].textContent = this.formatValue(max, desc.unit);
             liElem.appendChild(labelsElem);
             this.legend.appendChild(liElem);
+            this.addUnitEntry(desc);
             return;
         }
 
@@ -314,10 +315,44 @@ export default class ColorSelectSPL extends Plugin {
             liElem.appendChild(swatchElem);
             let txtElem = document.createElement('span');
             let prefix = desc.calcmode === '<' ? '< ' : '';
-            txtElem.textContent = curDef.txt ? curDef.txt : prefix + curValue;
+            txtElem.textContent = curDef.txt ? curDef.txt : prefix + this.formatValue(curValue, desc.unit);
             liElem.appendChild(txtElem);
             this.legend.appendChild(liElem);
         }
+        this.addUnitEntry(desc);
+    }
+
+    /**
+     * Formats a value of the legend with its unit, e.g. "50 %".
+     *
+     * @param {*} value Value from the datadescription
+     * @param {String} unit Unit of the attribute (ATTRIBUTENAME.unit) or undefined
+     * @returns {String} Value with unit
+     */
+    formatValue(value, unit) {
+        let num = Number(value);
+        let txt = isNaN(num) ? String(value) : num.toLocaleString(SWAC.lang.activeLang || undefined);
+        return unit ? txt + ' ' + unit : txt;
+    }
+
+    /**
+     * Adds a line below the legend that names the unit of the values, e.g.
+     * "Unit: reflectance in percent (%)". Uses ATTRIBUTENAME.unit and
+     * ATTRIBUTENAME.txt_unit from the datadescription. Nothing is added, if
+     * the attribute has no unit.
+     *
+     * @param {Object} desc Description of the attribute
+     */
+    addUnitEntry(desc) {
+        if (!desc.unit && !desc.txt_unit)
+            return;
+        let unitTxt = desc.txt_unit ? desc.txt_unit : desc.unit;
+        if (desc.txt_unit && desc.unit)
+            unitTxt += ' (' + desc.unit + ')';
+        let liElem = document.createElement('li');
+        liElem.classList.add('colorselect-unit');
+        liElem.textContent = this.getText('unit', 'Unit') + ': ' + unitTxt;
+        this.legend.appendChild(liElem);
     }
 
     /**
