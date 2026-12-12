@@ -147,6 +147,8 @@ export default class Heatmap extends Present {
     }
 
     createRepeatedForValue(attribute, set, template) {
+        if (this.options.attrVisibility?.[0]?.hide?.includes(attribute))
+            return;
         super.createRepeatedForValue(attribute, set, template);
         if (set && template.hasAttribute('data-heatmap-number')) {
             const cell = template.parentElement.lastElementChild;
