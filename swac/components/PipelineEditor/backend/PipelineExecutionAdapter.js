@@ -43,7 +43,7 @@ export async function startPipelineExecution(pipelineId, storage = CONFIG.storag
     if (!Number.isSafeInteger(id) || id <= 0) {
         throw new Error('Ungültige Pipeline-ID für startPipeline.');
     }
-    return callJobExecution(CONFIG.endpoints.startPipeline, { id, storage }, 'POST', fetchImpl);
+    return callJobExecution(CONFIG.endpoints.startPipeline, { id, storage }, 'GET', fetchImpl);
 }
 
 export async function stopPipelineExecution(pipelineId, storage = CONFIG.storage, fetchImpl = fetch) {
@@ -51,7 +51,7 @@ export async function stopPipelineExecution(pipelineId, storage = CONFIG.storage
     if (!Number.isSafeInteger(id) || id <= 0) {
         throw new Error('Ungültige Pipeline-ID für stopPipeline.');
     }
-    return callJobExecution(CONFIG.endpoints.stopPipeline, { id, storage }, 'POST', fetchImpl);
+    return callJobExecution(CONFIG.endpoints.stopPipeline, { id, storage }, 'GET', fetchImpl);
 }
 
 export async function getPipelineStates(storage = CONFIG.storage, fetchImpl = fetch) {

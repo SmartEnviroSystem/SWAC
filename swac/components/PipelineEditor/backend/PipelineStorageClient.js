@@ -28,7 +28,7 @@ async function parseJsonOrText(response) {
     }
 }
 
-async function requestSmartData(targetUrl, { method = 'GET', body, fetchImpl = fetch } = {}) {
+export async function requestSmartData(targetUrl, { method = 'GET', body, fetchImpl = fetch } = {}) {
     const response = await fetchImpl(targetUrl, {
         method,
         credentials: 'same-origin',
@@ -50,7 +50,7 @@ async function requestSmartData(targetUrl, { method = 'GET', body, fetchImpl = f
     return data;
 }
 
-async function recordsFrom(targetUrl, fetchImpl = fetch) {
+export async function recordsFrom(targetUrl, fetchImpl = fetch) {
     const data = await requestSmartData(targetUrl, { method: 'GET', fetchImpl });
     if (!data || !Array.isArray(data.records)) {
         throw new Error('SmartData: invalid records response');
@@ -71,7 +71,7 @@ function extractCreatedId(result) {
     throw new Error('SmartData: missing valid ID in response');
 }
 
-function recordsBase(table, storage = CONFIG.storage) {
+export function recordsBase(table, storage = CONFIG.storage) {
     return `${CONFIG.endpoints.records}/${encodeURIComponent(table)}?storage=${encodeURIComponent(storage)}`;
 }
 

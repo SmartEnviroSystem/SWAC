@@ -13,6 +13,8 @@ import * as scriptManager from './modules/PipelineScriptManager.js'
 import * as treeManager from './modules/PipelineTreeManager.js';
 import * as rendererFlow from './modules/PipelineFlowRenderer.js';
 import * as dataSources from './modules/PipelineDataSources.js';
+import { setupFilterPanel, validateFilterSelection } from './modules/PipelineFilter.js';
+import { setupConsolidationPreview } from './modules/PipelineConsolidation.js';
 import * as layout from './modules/PipelineLayout.js';
 import * as visualModel from './modules/PipelineVisualModel.js';
 import * as storedBrowser from './modules/PipelineStoredBrowser.js';
@@ -255,6 +257,11 @@ export default class PipelineEditor extends View {
             }
 
             if (this.currentStep === 'filter') {
+                const selectionError = validateFilterSelection(this);
+                if (selectionError) {
+                    this.showMessage?.(selectionError);
+                    return;
+                }
                 const colField = this.$('fieldFilterColumn');
                 const valField = this.$('fieldFilterValue');
                 const opField = this.$('fieldFilterOperator');
@@ -601,14 +608,12 @@ export default class PipelineEditor extends View {
             const periodField = this.$('fieldPeriod');
             if (periodField) periodField.value = selectedFilter.period || CONFIG.defaults.period;
 
-            const colField = this.$('fieldFilterColumn');
-            if (colField) colField.value = filter.column || '';
-
             const opField = this.$('fieldFilterOperator');
             if (opField) opField.value = filter.operator || 'gt';
 
             const valField = this.$('fieldFilterValue');
             if (valField) valField.value = filter.value == null ? '' : String(filter.value);
+            void setupFilterPanel(this, filter);
         }
 
         if (step === 'consolidation') {
@@ -618,6 +623,7 @@ export default class PipelineEditor extends View {
             }
 
             this.setupConsolidationPanel?.();
+            setupConsolidationPreview(this);
         }
 
         if (step === 'script') {

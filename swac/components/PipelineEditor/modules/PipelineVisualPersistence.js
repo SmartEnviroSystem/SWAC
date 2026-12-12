@@ -12,6 +12,8 @@ import {
     updatePipelineRecord
 } from "../backend/PipelineStorageClient.js";
 
+import { prepareReadJob, syncDraftReadJob, READ_TEST_SIZE } from './PipelineReadJob.js';
+
 let editor = null;
 
 export function initPipelineVisualPersistence(editorN) {
@@ -47,7 +49,7 @@ export function syncVisualPersistenceUi() {
         if (tree?.storedVisualId && tree?.backendPipelineId) {
             status.textContent = `SWAC-ID ${tree.storedVisualId} · ausführbar über Backend-ID ${tree.backendPipelineId}.`;
         } else if (tree?.storedVisualId) {
-            status.textContent = `SWAC-Entwurf ID ${tree.storedVisualId} · kein Backend-Job verknüpft.`;
+            status.textContent = `SWAC-Entwurf ID ${tree.storedVisualId} · keine ausführbare Gesamtpipeline.`;
         } else {
             status.textContent = 'Lokaler VisualModel-Baum · noch nicht in PostgreSQL gespeichert.';
         }
@@ -97,27 +99,41 @@ export async function persistVisualTree(method) {
         if (!tree) throw new Error('Kein VisualModel-Baum ausgewählt.');
 
         const name = editor.$('visualDbName')?.value?.trim() || tree.name || '';
-        if (!name) throw new Error('Bitte einen Namen für die Pipeline eingeben.');
+        if (!name || name.length > 120) throw new Error('Pipeline-Name: 1 bis 120 Zeichen erforderlich.');
 
         if (method === 'PUT' && !tree.storedVisualId) {
             throw new Error('Dieser Baum wurde noch nicht gespeichert. Bitte zuerst POST verwenden.');
         }
 
-        const jobIds = collectConfiguredJobIds(tree);
-        const verb = method === 'PUT'
-            ? `Pipeline "${name}" (SWAC-ID ${tree.storedVisualId}) aktualisieren?`
-            : `Pipeline "${name}" in PostgreSQL speichern?`;
-        const backendHint = jobIds.length > 0
-            ? `\nVerknüpfte Jobs (${jobIds.join(' → ')}) werden automatisch in datajobs_pipelines${jobIds.length > 1 ? ' & datajobs_edges' : ''} gespeichert.`
-            : '\nKein Backend-Job gewählt – wird als reiner SWAC-Entwurf gespeichert.';
-
-        if (!window.confirm(`${verb}${backendHint}`)) return;
-
+        // Preserve the existing explicit-job workflow; the generated read job is
+        // only a standalone test, never a replacement for a linked pipeline.
         editor.visualPersistenceBusy = true;
         for (const id of ['visualDbCreate', 'visualDbUpdate']) {
             const button = editor.$(id);
             if (button) button.disabled = true;
         }
+        const snapshot = structuredClone(tree.data);
+        const jobIds = collectConfiguredJobIds({ data: snapshot });
+        const autoRead = !jobIds.length && !tree.backendPipelineId;
+        let readPlan = null;
+        let readWarning = '';
+        if (autoRead) {
+            try {
+                readPlan = await prepareReadJob(snapshot);
+            } catch (error) {
+                readWarning = error.message;
+            }
+        }
+        const verb = method === 'PUT'
+            ? `Pipeline "${name}" (SWAC-ID ${tree.storedVisualId}) aktualisieren?`
+            : `Pipeline "${name}" in PostgreSQL speichern?`;
+        const backendHint = jobIds.length > 0
+            ? `\nVerknüpfte Jobs (${jobIds.join(' → ')}) werden automatisch in datajobs_pipelines${jobIds.length > 1 ? ' & datajobs_edges' : ''} gespeichert.`
+            : readPlan
+                ? `\nSWAC-Entwurf + inaktiver ReadData-Testjob (max. ${READ_TEST_SIZE} Datensätze). Keine Gesamtpipeline.`
+                : `\nNur SWAC-Entwurf. ${readWarning || 'Keine automatische ReadData-Erstellung für verknüpfte Pipelines.'}`;
+
+        if (!window.confirm(`${verb}${backendHint}`)) return;
 
         if (status) status.textContent = 'Pipeline wird in SmartData gespeichert...';
 
@@ -150,7 +166,7 @@ export async function persistVisualTree(method) {
             backendNote = ' (ohne Backend-Job)';
         }
 
-        const definition = buildVisualDefinition(tree, editor.ownScripts || [], { backendPipelineId });
+        const definition = buildVisualDefinition({ ...tree, data: snapshot, backendPipelineId }, editor.ownScripts || [], { backendPipelineId });
         const saved = await persistVisualRecord({
             method,
             name,
@@ -165,6 +181,20 @@ export async function persistVisualTree(method) {
         tree.storedVisualBaseline = { name: saved.name, definition: saved.definition };
         tree.isDraft = true;
 
+        // Persist the visual draft first, so a failed second write can be retried
+        // with PUT using the same draft ID. Never mark the test job executable.
+        if (autoRead) {
+            if (readPlan) {
+                try {
+                    const readId = await syncDraftReadJob(saved.id, readPlan);
+                    backendNote = ` · ReadData-Testjob ID ${readId} gespeichert (inaktiv, max. ${READ_TEST_SIZE} Datensätze; keine Gesamtpipeline)`;
+                } catch (error) {
+                    backendNote = ` · Entwurf gespeichert, ReadData-Synchronisierung fehlgeschlagen: ${error.message}. Mit PUT erneut versuchen`;
+                }
+            } else {
+                backendNote = ` · kein ReadData-Update: ${readWarning}. Ein älterer Testjob bleibt unverändert`;
+            }
+        }
         editor.renderFlow();
         await editor.refreshStoredPipelines(`draft:${saved.id}`);
         syncVisualPersistenceUi();

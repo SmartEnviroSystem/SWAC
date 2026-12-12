@@ -22,8 +22,10 @@ export const forms = {
                 <div class="pm-script-subheading">Filterbedingung (optional)</div>
                 <div class="pm-field">
                   <label for="fieldFilterColumn">Messwert-/Spaltenname</label>
-                  <input id="fieldFilterColumn" name="filterColumn" type="text" placeholder="z. B. temperature">
-                  <span class="pm-field-help">Name der Spalte, auf die der Filter angewendet werden soll.</span>
+                  <select id="fieldFilterColumn" name="filterColumn" disabled>
+                    <option value="">Spalten werden geladen ...</option>
+                  </select>
+                  <span id="filterColumnHelp" class="pm-field-help">Spalten der gewählten Quelle werden aus SmartData geladen.</span>
                 </div>
                 <div class="pm-field">
                   <label for="fieldFilterOperator">Vergleichsoperator</label>
@@ -41,7 +43,11 @@ export const forms = {
                   <label for="fieldFilterValue">Vergleichswert</label>
                   <input id="fieldFilterValue" name="filterValue" type="text" placeholder="z. B. 25">
                 </div>
-                <span class="pm-field-help">Die Filterbedingung wird lokal in der Pipeline-Konfiguration abgelegt. Es werden keine Daten gefiltert.</span>`,
+                <button type="button" class="pm-btn" id="filterPreviewButton" disabled>Filter testen (SmartData)</button>
+                <p class="pm-field-help">Numerische Vorschau der aktuellen Bedingung auf der Quelltabelle, ohne Zeitraum, weitere Filter oder Konsolidierung. Bis zu fünf Beispieldatensätze werden angezeigt.</p>
+                <p id="filterPreviewStatus" class="pm-field-help" role="status" aria-live="polite"></p>
+                <pre id="filterPreviewOutput" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto" hidden></pre>
+                <span class="pm-field-help">Änderungen übernehmen speichert nur die Konfiguration im Browser; die Vorschau ändert keine Daten. JobRunner-Anbindung folgt separat.</span>`,
 
     consolidation: `
                 <p class="pm-field-help pm-con-intro">Zeitbasiertes Matching aus dem Datenkonsolidierungs-Mockup. Tabelle A wird mit dem Schritt „Quelle“ synchronisiert.</p>
@@ -94,11 +100,15 @@ export const forms = {
                   <input id="fieldConTarget" type="text" required placeholder="consolidated_timeseries">
                 </div>
 
+                <button type="button" class="pm-btn" id="consolidationPreviewButton">Konsolidierung testen (SmartData)</button>
+                <p class="pm-field-help">Zeitliches Matching der geladenen Daten (max. 10.000 pro Quelle). Bis zu fünf Ergebnisbeispiele. Keine Speicherung, keine Filter und keine Job-Ausführung.</p>
+                <p id="consolidationPreviewStatus" class="pm-field-help" role="status" aria-live="polite"></p>
+                <pre id="consolidationPreviewOutput" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto" hidden></pre>
                 <div class="pm-con-preview">
                   <strong>JSON-Konfigurationsvorschau</strong>
                   <p id="conPreviewHint" class="pm-field-help">Noch keine Konfiguration übernommen.</p>
                   <pre id="consolidationJson" aria-live="polite">Noch keine Konfiguration erzeugt.</pre>
-                  <p class="pm-field-help">Nur Frontend-Konfiguration: Es werden keine Daten zusammengeführt, keine Jobs gestartet und keine Daten gespeichert. Das JSON ist kein bestätigter Backend-Vertrag.</p>
+                  <p class="pm-field-help">Konfiguration für den Entwurf. Die Testvorschau führt keine Jobs aus und speichert keine Daten.</p>
                 </div>`,
 
     script: `
