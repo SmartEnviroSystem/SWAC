@@ -117,6 +117,7 @@ export default class TimelineSPL extends Plugin {
         this.shownTimepoint = null; // Timepoint of the data on the map
         this.chosenTimepoint = null; // Last chosen timepoint, its data may still be loading
         this.loadNo = 0; // Number of the last started loading
+        this.timepointNotice = null; // Notice shown when another timepoint than the entered one is shown
     }
 
     init() {
@@ -299,9 +300,56 @@ export default class TimelineSPL extends Plugin {
         // Input is incomplete
         if (isNaN(date.getTime()))
             return;
+        if (this.options.loadTimepoints)
+            this.notifyOtherTimepoint(date);
         this.showDataFrom(date);
         if (!this.options.loadTimepoints)
             this.updateTimepointer(date);
+    }
+
+    /**
+     * Tells the user, when there is no data at the entered date and the next
+     * available timepoint is shown instead. The input field only has minutes,
+     * so a timepoint within the entered minute counts as a match.
+     *
+     * @param {Date} date Date entered by the user
+     */
+    notifyOtherTimepoint(date) {
+        let timepoint = this.findNearestTimepoint(date.getTime() / 1000);
+        if (timepoint === null || Math.floor(timepoint / 60) === Math.floor(date.getTime() / 60000))
+            return;
+        let first = this.timepoints[0];
+        let last = this.timepoints[this.timepoints.length - 1];
+        let outside = date.getTime() / 1000 < first || date.getTime() / 1000 >= last + 60;
+        let dict = SWAC.lang.dict.Worldmap2d_Timeline || {};
+        let msg = outside
+                ? (dict.outofrange || 'There is no data for {requested}. Data is only available from {first} to {last}. Showing the next timepoint with data: {shown}.')
+                : (dict.othertimepoint || 'There is no data for {requested}. Showing the next timepoint with data: {shown}.');
+        msg = msg.replace('{requested}', this.formatLocalDate(date))
+                .replace('{shown}', this.formatLocalDate(new Date(timepoint * 1000)))
+                .replace('{first}', this.formatLocalDate(new Date(first * 1000)))
+                .replace('{last}', this.formatLocalDate(new Date(last * 1000)));
+        // Only the newest notice is shown, also when the input changes quickly
+        if (this.timepointNotice)
+            this.timepointNotice.close(false);
+        this.timepointNotice = UIkit.notification({
+            message: '<span uk-icon="icon: info"></span> ' + msg,
+            status: 'warning',
+            pos: 'top-center',
+            timeout: 8000
+        });
+    }
+
+    /**
+     * Formats a date for messages to the user (date and time in minutes, in the active language)
+     *
+     * @param {Date} date Date to format
+     * @returns {String} Formatted date
+     */
+    formatLocalDate(date) {
+        return date.toLocaleString(SWAC.lang.activeLang || undefined, {
+            day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
     }
 
     /**
