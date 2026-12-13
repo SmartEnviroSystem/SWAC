@@ -358,6 +358,15 @@ export default class Collage extends View {
             } else {
                 Msg.error('Collage', 'Template contains no element with class >swac_collage_strip<.', this.requestor);
             }
+            // Without access to the image server the large image would stay empty without any hint
+            let mainImg = this.requestor.querySelector('.swac_collage_mainimg');
+            if (mainImg) {
+                mainImg.addEventListener('error', () => {
+                    if (mainImg.getAttribute('src'))
+                        this.showImageError(true);
+                });
+                mainImg.addEventListener('load', () => this.showImageError(false));
+            }
             resolve();
         });
     }
@@ -1571,6 +1580,24 @@ export default class Collage extends View {
     }
 
     /**
+     * Shows or removes the hint that the selected image could not be loaded.
+     * Other messages like "no newer images" are not removed.
+     *
+     * @param {Boolean} show True to show the hint, false to remove it
+     * @returns {undefined}
+     */
+    showImageError(show) {
+        let msgElem = this.requestor.querySelector('.swac_collage_msg');
+        if (!msgElem)
+            return;
+        let text = SWAC.lang.dict.Collage.imageerror;
+        if (show)
+            msgElem.textContent = text;
+        else if (msgElem.textContent === text)
+            msgElem.textContent = '';
+    }
+
+    /**
      * Shows a message to the user, an empty text removes the message
      *
      * @param {String} text Text to show
@@ -1653,12 +1680,16 @@ export default class Collage extends View {
      * Formats a date for use in filters (local time without timezone like in SmartData)
      *
      * @param {Date} date Date to format
-     * @returns {String} Date formatted as YYYY-MM-DDTHH:mm:ss
+     * @returns {String} Date formatted as YYYY-MM-DDTHH:mm:ss, with .SSS if the date has milliseconds
      */
     formatDate(date) {
         let pad = num => String(num).padStart(2, '0');
-        return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+        let formatted = date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
                 + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+        // Without milliseconds the filter ts,gt,... would find the image the navigation starts from again
+        if (date.getMilliseconds() > 0)
+            formatted += '.' + String(date.getMilliseconds()).padStart(3, '0');
+        return formatted;
     }
 
     /**
