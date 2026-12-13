@@ -323,7 +323,18 @@ export default class LinechartSPL extends Plugin {
             },
             options: {
                 parsing: parsing_inst,
-                scales: this.options.scales, 
+                scales: {
+		    ...this.options.scales,
+                    x: {
+                        ...this.options.scales.x,
+                        ticks: {
+                            ...this.options.scales.x?.ticks,
+                            callback: (value, index) => {
+                                return this.formatDate(label_inst[index]);
+		            }
+			}
+		    }
+	        },
                 plugins: {
                     legend: this.options.legend,
 	            tooltip: {
@@ -344,7 +355,7 @@ export default class LinechartSPL extends Plugin {
                             }
                         }
                     }
-                },
+		},
                 zoom: {
                     zoom: {
                         wheel: {
