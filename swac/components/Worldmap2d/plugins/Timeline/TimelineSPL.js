@@ -105,6 +105,12 @@ export default class TimelineSPL extends Plugin {
             ]
         };
 
+        this.desc.events[0] = {
+            name: 'swac_REQUESTOR_ID_timepoint_shown',
+            desc: 'Fired when the data of a timepoint is shown on the map, at start and after every change of the timepoint. Needs the option loadTimepoints.',
+            data: 'event.detail = {date: Date of the shown timepoint, sets: number of shown datasets}'
+        };
+
         // Attributes for internal usage
         this.timedSets = new Map(); // key = set, value = information about the set
         this.map = null;
@@ -610,6 +616,8 @@ export default class TimelineSPL extends Plugin {
         // If more than one timepoint was loaded, only the newest should be shown
         this.shownTimepoint = this.toTimepoint(loaded.start) === this.chosenTimepoint ? this.chosenTimepoint : null;
         this.showTimepoint(this.chosenTimepoint);
+        if (this.shownTimepoint !== null)
+            this.notifyTimepointShown();
 
         this.setLoading(true);
         try {
@@ -686,6 +694,7 @@ export default class TimelineSPL extends Plugin {
                 return setDate && this.toTimepoint(setDate) === timepoint;
             }));
             this.shownTimepoint = timepoint;
+            this.notifyTimepointShown();
         } catch (err) {
             if (loadNo !== this.loadNo)
                 return;
@@ -697,6 +706,21 @@ export default class TimelineSPL extends Plugin {
         }
         this.setLoading(false);
         this.showTimepoint(this.chosenTimepoint);
+    }
+
+    /**
+     * Informs other parts of the page that the data of a timepoint is shown
+     * (event swac_REQUESTOR_ID_timepoint_shown)
+     */
+    notifyTimepointShown() {
+        let source = this.comp.data[this.getFromName()];
+        let count = source ? source.getSets().filter(curSet => curSet).length : 0;
+        document.dispatchEvent(new CustomEvent('swac_' + this.requestor.parent.id + '_timepoint_shown', {
+            detail: {
+                date: new Date(this.shownTimepoint * 1000),
+                sets: count
+            }
+        }));
     }
 
     /**
