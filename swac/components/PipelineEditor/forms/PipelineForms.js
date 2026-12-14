@@ -44,7 +44,7 @@ export const forms = {
                   <input id="fieldFilterValue" name="filterValue" type="text" placeholder="z. B. 25">
                 </div>
                 <button type="button" class="pm-btn" id="filterPreviewButton" disabled>Filter testen (SmartData)</button>
-                <p class="pm-field-help">Numerische Vorschau der aktuellen Bedingung auf der Quelltabelle, ohne Zeitraum, weitere Filter oder Konsolidierung. Bis zu fünf Beispieldatensätze werden angezeigt.</p>
+                <p class="pm-field-help">Numerische Vorschau der aktuellen Bedingung auf der Quelle oder nach der konfigurierten Konsolidierung (max. 10.000 Zeilen je Quelle). Ohne Zeitraum und weitere Filter. Bis zu fünf Beispieldatensätze werden angezeigt.</p>
                 <p id="filterPreviewStatus" class="pm-field-help" role="status" aria-live="polite"></p>
                 <pre id="filterPreviewOutput" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto" hidden></pre>
                 <span class="pm-field-help">Änderungen übernehmen speichert nur die Konfiguration im Browser; die Vorschau ändert keine Daten. JobRunner-Anbindung folgt separat.</span>`,

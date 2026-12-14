@@ -43,7 +43,7 @@ function lowerBound(sorted, key) {
 // A-centric nearest match, inclusive tolerance. One B may match several A rows.
 // At equal distances prefer the smaller numeric B id, then original row order.
 // Union additionally includes each unmatched A and each unused B, including null timestamps.
-export function consolidateRows(rowsA, rowsB, config) {
+export function consolidateRows(rowsA, rowsB, config, accept = null) {
     const { timestamp_column_a, timestamp_column_b, matching_mode, tolerance_seconds } = config;
     if (!CONFIG.matchingModes.includes(matching_mode) || !Number.isInteger(tolerance_seconds)
         || tolerance_seconds < CONFIG.limits.toleranceMin || tolerance_seconds > CONFIG.limits.toleranceMax) {
@@ -56,12 +56,16 @@ export function consolidateRows(rowsA, rowsB, config) {
     const used = new Set();
     const samples = [];
     let matched = 0;
+    let accepted = 0;
     const pushSample = (a, b) => {
-        if (samples.length < SAMPLE_ROWS) samples.push({
+        const row = {
             difference_seconds: a && b ? Math.abs(a.time - b.time) / 1000000 : null,
             source_a: a?.row ?? null,
             source_b: b?.row ?? null
-        });
+        };
+        if (accept && !accept(row)) return;
+        accepted++;
+        if (samples.length < SAMPLE_ROWS) samples.push(row);
     };
     for (const a of aRows) {
         let best = null;
@@ -86,10 +90,10 @@ export function consolidateRows(rowsA, rowsB, config) {
     if (matching_mode === 'union') for (const b of bRows) {
         if (!used.has(b.index)) pushSample(null, b);
     }
-    return { matched, unmatchedA, unmatchedB, total: matched + (matching_mode === 'union' ? unmatchedA + unmatchedB : 0), samples };
+    return { matched, unmatchedA, unmatchedB, total: matched + (matching_mode === 'union' ? unmatchedA + unmatchedB : 0), samples, ...(accept ? {accepted} : {}) };
 }
 
-async function fetchRows(table, signal) {
+export async function fetchRows(table, signal) {
     const response = await fetch(`${apiUrl(CONFIG.endpoints.records, table)}&size=${MAX_ROWS + 1}`, {
         headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', signal
     });
