@@ -1,5 +1,6 @@
 import Present from '../Present/Present.js';
 import SWAC from '../../swac.js';
+import defaultLabels from './langs/en.js';
 
 export default class Heatmap extends Present {
 
@@ -154,23 +155,45 @@ export default class Heatmap extends Present {
             return;
         const selector = document.createElement('select');
         selector.className = 'uk-select uk-form-small swac_heatmap_statistic_mode';
-        selector.setAttribute('aria-label', 'Berechnung der Heatmap-Farbwerte');
-        for (const [value, label] of [
-            ['median', 'Minimum, Median und Maximum'],
-            ['mean', 'Minimum, Mittelwert und Maximum']
+        selector.setAttribute('swac_langattr', 'aria-label:Heatmap.modeLabel');
+        selector.setAttribute('aria-label', SWAC.lang.getTranslationForId('Heatmap.modeLabel') || defaultLabels.modeLabel);
+        for (const [value, languageKey] of [
+            ['median', 'modeMedian'],
+            ['mean', 'modeMean']
         ]) {
             const option = document.createElement('option');
             option.value = value;
-            option.textContent = label;
+            const id = 'Heatmap.' + languageKey;
+            option.setAttribute('swac_lang', id);
+            option.textContent = SWAC.lang.getTranslationForId(id) || defaultLabels[languageKey];
             selector.appendChild(option);
         }
         selector.value = this.statisticMode;
         selector.addEventListener('change', () => {
             this.statisticMode = selector.value;
+            this.updateInformation(this.statisticMode, legend);
             this.renderColors(true);
         });
         title.insertAdjacentElement('afterend', selector);
         this.statisticModeSelector = selector;
+        this.updateInformation(this.statisticMode, legend);
+    }
+
+    updateInformation(mode, legend) {
+        const article = legend.closest('article');
+        if (!article)
+            return;
+        const keySuffix = mode === 'mean' ? 'Mean' : 'Median';
+        for (const key of ['Legend', 'Low', 'Middle']) {
+            const prefix = 'Heatmap.info' + key;
+            const element = article.querySelector(
+                `[swac_lang="data_heatmap_${key.toLowerCase()}"], [swac_lang="${prefix}Median"], [swac_lang="${prefix}Mean"]`);
+            if (!element)
+                continue;
+            const id = prefix + keySuffix;
+            element.setAttribute('swac_lang', id);
+            element.textContent = SWAC.lang.getTranslationForId(id) || defaultLabels['info' + key + keySuffix];
+        }
     }
 
     createRepeatedForValue(attribute, set, template) {
@@ -520,7 +543,8 @@ export default class Heatmap extends Present {
         let emptyLegend = legend.requestor.querySelector('.swac_datadescription_empty_legend');
         let defaultCheck = emptyLegend && emptyLegend.querySelector('.swac_datadescription_datacheck');
         const middleField = legend.requestor.querySelector('[data-statistic="medianValue"]');
-        const middleLabel = this.statisticMode === 'mean' ? 'Mittelwert' : 'Median';
+        const labelKey = this.statisticMode + 'Label';
+        const middleLabel = SWAC.lang.getTranslationForId('Heatmap.' + labelKey) || defaultLabels[labelKey];
         if (middleField) {
             middleField.setAttribute('data-label', middleLabel);
             const labelInput = middleField.parentNode.querySelector('.swac_datadescription_value_txt');
