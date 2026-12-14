@@ -33,6 +33,7 @@ export default class Heatmap extends Present {
         this.dirtyRows = new Set();
         this.categoryColumns = [];
         this.hiddenColorValues = new Map();
+        this.statisticMode = 'median';
         this.desc.opts[1] = {
             name: 'datadescription',
             desc: 'Datadescription ID without #. Required in numeric mode.',
@@ -122,6 +123,7 @@ export default class Heatmap extends Present {
         let thisRef = this;
         return super.init().then(function () {
             let legend = document.getElementById(thisRef.options.datadescription);
+            thisRef.addStatisticModeSelector(legend);
             thisRef.legendChangeHandler = function (event) {
                 if (event.target.matches('.swac_datadescription_datacheck')
                         || event.target.closest('.swac_datadescription_empty_legend'))
@@ -144,6 +146,31 @@ export default class Heatmap extends Present {
                 thisRef.renderColors();
             }, thisRef.requestor.id, thisRef.options.datadescription);
         });
+    }
+
+    addStatisticModeSelector(legend) {
+        const title = legend.querySelector('.swac_datadescription_legendtitle');
+        if (!title)
+            return;
+        const selector = document.createElement('select');
+        selector.className = 'uk-select uk-form-small swac_heatmap_statistic_mode';
+        selector.setAttribute('aria-label', 'Berechnung der Heatmap-Farbwerte');
+        for (const [value, label] of [
+            ['median', 'Minimum, Median und Maximum'],
+            ['mean', 'Minimum, Mittelwert und Maximum']
+        ]) {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            selector.appendChild(option);
+        }
+        selector.value = this.statisticMode;
+        selector.addEventListener('change', () => {
+            this.statisticMode = selector.value;
+            this.renderColors(true);
+        });
+        title.insertAdjacentElement('afterend', selector);
+        this.statisticModeSelector = selector;
     }
 
     createRepeatedForValue(attribute, set, template) {
@@ -492,7 +519,15 @@ export default class Heatmap extends Present {
         let previous = previousSource ? previousSource.getSet(legend.options.activeSet) : {};
         let emptyLegend = legend.requestor.querySelector('.swac_datadescription_empty_legend');
         let defaultCheck = emptyLegend && emptyLegend.querySelector('.swac_datadescription_datacheck');
-        for (const [attribute, min, median, max] of statistics) {
+        const middleField = legend.requestor.querySelector('[data-statistic="medianValue"]');
+        const middleLabel = this.statisticMode === 'mean' ? 'Mittelwert' : 'Median';
+        if (middleField) {
+            middleField.setAttribute('data-label', middleLabel);
+            const labelInput = middleField.parentNode.querySelector('.swac_datadescription_value_txt');
+            if (labelInput)
+                labelInput.value = middleLabel;
+        }
+        for (const [attribute, min, median, max, mean] of statistics) {
             let oldDefinition = previous[attribute];
             if (oldDefinition && oldDefinition.autoCalculate === false) {
                 definitions[attribute] = oldDefinition;
@@ -520,9 +555,10 @@ export default class Heatmap extends Present {
                 continue;
             }
             {
+                const center = this.statisticMode === 'mean' ? mean : median;
                 let limits = {
-                    minValue: (min + median) / 2,
-                    medianValue: (max + median) / 2,
+                    minValue: (min + center) / 2,
+                    medianValue: (max + center) / 2,
                     maxValue: max
                 };
                 let definition = {
@@ -571,6 +607,7 @@ export default class Heatmap extends Present {
 
     delete() {
         this.deleted = true;
+        this.statisticModeSelector?.remove();
         this.legendWorker?.terminate();
         this.endViOb.disconnect();
         this.pendingRows.clear();
