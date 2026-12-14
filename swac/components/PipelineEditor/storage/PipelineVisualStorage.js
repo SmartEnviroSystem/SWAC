@@ -13,7 +13,7 @@ const clone = v => JSON.parse(JSON.stringify(v));
 const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const DATA_FIELDS = ['source', 'period', 'filter', 'script', 'scriptType', 'jobId',
     'description', 'parameter', 'target', 'targetConfig', 'consolidation',
-    'extraFilters', 'extraScripts'];
+    'extraFilters', 'extraScripts', 'consolidationWriterJobId'];
 const SENSITIVE_KEY = /(?:password|passwd|userpwd|secret|token|authorization|api[_-]?key|credential)/i;
 
 function canonical(value) {

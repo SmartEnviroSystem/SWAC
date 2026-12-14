@@ -40,6 +40,7 @@ export const CONFIG = deepFreeze({
         startPipeline:  '/SmartDataJobs/smartdatajobs/jobexecution/startPipeline',
         stopPipeline:   '/SmartDataJobs/smartdatajobs/jobexecution/stopPipeline',
         states:         '/SmartDataJobs/smartdatajobs/jobexecution/states',
+        pipelineWriteConflicts: '/SmartDataJobs/smartdatajobs/jobexecution/pipelineWriteConflicts',
         jobActions:     '/SmartDataJobs/smartdatajobs/jobexecution/getActionsDescription'
     },
 
@@ -67,8 +68,7 @@ export const CONFIG = deepFreeze({
         },
         consolidation: {
             matching_mode: 'intersection',
-            tolerance_seconds: 30,
-            target_table: 'consolidated_timeseries'
+            tolerance_seconds: 30
         }
     },
 

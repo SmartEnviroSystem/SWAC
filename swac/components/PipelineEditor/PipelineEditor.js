@@ -1,6 +1,7 @@
 import View from '../../View.js';
 import {
     getPipelineStates,
+    getPipelineWriteConflicts,
     startPipelineExecution,
     stopPipelineExecution
 } from './backend/PipelineExecutionAdapter.js';
@@ -152,7 +153,6 @@ export default class PipelineEditor extends View {
             timestamp_column_b: '',
             matching_mode: CONFIG.defaults.consolidation.matching_mode,
             tolerance_seconds: CONFIG.defaults.consolidation.tolerance_seconds,
-            target_table: CONFIG.defaults.consolidation.target_table,
             configured: false
         });
 
@@ -313,7 +313,7 @@ export default class PipelineEditor extends View {
                 if (jsonEl) jsonEl.textContent = JSON.stringify(config, null, 2);
 
                 const hintEl = this.$('conPreviewHint');
-                if (hintEl) hintEl.textContent = 'Konfiguration übernommen (nur im Browser).';
+                if (hintEl) hintEl.textContent = 'Konfiguration übernommen. Speichere die Pipeline, um sie ausführen zu können.';
 
                 this.renderFlow?.();
 
@@ -588,6 +588,12 @@ export default class PipelineEditor extends View {
 
         const step = this.currentStep;
         const forms = this.forms || {};
+        const automaticTarget = step === 'target' && this.pipeline?.consolidation?.configured;
+        if (automaticTarget) {
+            detailsForm.innerHTML = '<p class="pm-field-help">WriteData legt eine Tabelle aus Pipeline-Name und Lauf-ID an. '
+                + 'Den vollständigen Tabellennamen zeigt der Editor nach dem Lauf an.</p>';
+            return;
+        }
         const formHtml = forms[step] || '';
 
         detailsForm.innerHTML =
@@ -654,9 +660,7 @@ export default class PipelineEditor extends View {
     /**
      * Liest die aktuellen Einstellungen des Konsolidierungsformulars aus.
      * Erfasst die beiden Quelltabellen, deren Zeitstempel-Spalten,
-     * den Matching-Modus, die zeitliche Toleranz und die Zieltabelle.
-     * Wandelt die Toleranz in einen numerischen Wert um und entfernt
-     * überflüssige Leerzeichen aus dem Namen der Zieltabelle.
+     * den Matching-Modus und die zeitliche Toleranz.
      *
      * @returns {Object} Die aktuelle Konsolidierungskonfiguration.
      */
@@ -680,16 +684,14 @@ export default class PipelineEditor extends View {
             timestamp_column_a: this.$('fieldConTimeA')?.value || '',
             timestamp_column_b: this.$('fieldConTimeB')?.value || '',
             matching_mode: matchingMode,
-            tolerance_seconds: Number(this.$('fieldConTolerance')?.value || 0),
-            target_table: (this.$('fieldConTarget')?.value || '').trim()
+            tolerance_seconds: Number(this.$('fieldConTolerance')?.value || 0)
         };
     }
 
     /**
      * Überprüft die Konsolidierungskonfiguration auf Vollständigkeit und Gültigkeit.
      * Kontrolliert die Quelltabellen, die ausgewählten Zeitstempel-Spalten,
-     * deren Datentypen, den Matching-Modus, die zeitliche Toleranz
-     * und den Namen der Zieltabelle.
+     * deren Datentypen, den Matching-Modus und die zeitliche Toleranz.
      *
      * Gibt beim ersten gefundenen Fehler eine entsprechende Fehlermeldung zurück.
      *
@@ -740,10 +742,6 @@ export default class PipelineEditor extends View {
             return `Die Toleranz muss zwischen ${CONFIG.limits.toleranceMin} und ${CONFIG.limits.toleranceMax} Sekunden liegen.`;
         }
 
-        if (!CONFIG.patterns.tableName.test(config.target_table)) {
-            return 'Bitte einen gültigen Namen für die Zieltabelle eingeben.';
-        }
-
         return null;
     }
 
@@ -761,13 +759,11 @@ export default class PipelineEditor extends View {
 
         const modeEl = this.$('fieldConMode');
         const toleranceEl = this.$('fieldConTolerance');
-        const targetEl = this.$('fieldConTarget');
         const jsonEl = this.$('consolidationJson');
         const hintEl = this.$('conPreviewHint');
 
         if (modeEl) modeEl.value = c.matching_mode || '';
         if (toleranceEl) toleranceEl.value = c.tolerance_seconds ?? '';
-        if (targetEl) targetEl.value = c.target_table || '';
 
         const updatePreview = () => {
             if (jsonEl) jsonEl.textContent = 'Einstellungen verändert – bitte Konsolidierung übernehmen.';
@@ -864,6 +860,7 @@ export default class PipelineEditor extends View {
             try {
                 await stopPipelineExecution(backendPipelineId);
                 this.stopPipelinePolling();
+                this.activeChainRunId = null;
                 this.isRunning = false;
                 this.activeBackendRunPipelineId = null;
                 this.runResults[tree.id] = 'idle';
@@ -875,6 +872,10 @@ export default class PipelineEditor extends View {
         }
 
         if (this.isRunning) return;
+        if (tree.data.consolidation?.configured && !tree.data.consolidationWriterJobId) {
+            this.showMessage?.('Speichere die Konsolidierungspipeline zuerst, damit Matching und WriteData verknüpft werden.');
+            return;
+        }
 
         this.isRunning = true;
         this.activeBackendRunPipelineId = backendPipelineId;
@@ -900,6 +901,7 @@ export default class PipelineEditor extends View {
         try {
             const startRes = await startPipelineExecution(backendPipelineId);
             this.activeChainRunId = startRes?.chainrunid || null;
+            if (!this.activeChainRunId) throw new Error('Das Backend hat keine Lauf-ID zurückgegeben.');
             this.showMessage?.(`Backend-Pipeline ${backendPipelineId} gestartet (chainrunid: ${this.activeChainRunId || 'läuft'}).`);
             await this.pollBackendExecution(tree, backendPipelineId);
         } catch (err) {
@@ -921,20 +923,18 @@ export default class PipelineEditor extends View {
     }
 
     async pollBackendExecution(tree, backendPipelineId) {
+        const chainRunId = this.activeChainRunId;
+        const stillCurrent = () => chainRunId && this.activeBackendRunPipelineId === backendPipelineId
+            && this.activeChainRunId === chainRunId;
+        if (!stillCurrent()) return;
         try {
-            const [statesPayload, logs] = await Promise.all([
-                getPipelineStates(),
-                listPipelineLogs({
-                    chainId: backendPipelineId,
-                    ...(this.activeChainRunId ? { chainRunId: this.activeChainRunId } : {})
-                }).catch(() => [])
-            ]);
-
-            const pipelinesMap = statesPayload?.pipelines || {};
-            const pState = pipelinesMap[String(backendPipelineId)] ?? pipelinesMap[backendPipelineId] ?? null;
-            const stateName = String(pState?.state || '').toLowerCase();
-
-            if (stateName === 'running' || stateName === 'waiting') {
+            const { pipelines } = await getPipelineStates();
+            if (!stillCurrent()) return;
+            if (!Array.isArray(pipelines)) throw new Error('Unerwartetes Format der Pipeline-Statusantwort.');
+            const pipeline = pipelines.find(entry => Number(entry.chainid) === backendPipelineId);
+            const pending = pipeline?.currentRun?.chainrunid === chainRunId
+                || pipeline?.waitingRuns?.some(run => run.chainrunid === chainRunId);
+            if (pending) {
                 this.renderFlow();
                 this.livePollTimer = window.setTimeout(() => {
                     void this.pollBackendExecution(tree, backendPipelineId);
@@ -942,16 +942,42 @@ export default class PipelineEditor extends View {
                 return;
             }
 
+            // Read the log after the state snapshot. The runner persists results before removing the run.
+            const logs = await listPipelineLogs({chainId: backendPipelineId, chainRunId});
+            if (!stillCurrent()) return;
+            const resultOf = log => {
+                if (typeof log?.result !== 'string') return log?.result || {};
+                try { return JSON.parse(log.result) || {}; } catch { return {}; }
+            };
+            const failed = logs.find(log => log.iserror === true || log.wastimeout === true
+                || ['failed', 'error', 'timeout', 'skipped', 'stopped'].includes(log.runstate));
+            const writerId = Number(tree.data.consolidationWriterJobId);
+            const writeLog = logs.find(log => Number(log.datajob_id) === writerId && log.runstate === 'finished'
+                && resultOf(log).chainrunid === chainRunId && resultOf(log).collection);
+            const hasMatching = Boolean(tree.data.consolidation?.configured || writerId);
+            const missingOutput = hasMatching ? !writeLog : !logs.some(log => log.runstate === 'finished');
+            let errText;
+            if (failed) {
+                const result = resultOf(failed);
+                const error = result.error;
+                errText = result.statemsg || error?.message || (typeof error === 'string' ? error : null)
+                    || `Schrittstatus: ${failed.runstate || 'fehlgeschlagen'}`;
+                if (error?.code === 'SOURCE_AS_TARGET') {
+                    const response = await getPipelineWriteConflicts(chainRunId).catch(() => null);
+                    if (!stillCurrent()) return;
+                    const conflict = response?.conflicts?.find(item => item.runid === failed.runid);
+                    errText = conflict?.message || errText;
+                }
+            } else if (missingOutput) {
+                errText = hasMatching ? 'Der Lauf hat keine Ergebnistabelle geschrieben.'
+                    : 'Für den Lauf wurde kein erfolgreicher Schritt protokolliert.';
+            }
+
             this.stopPipelinePolling();
             this.isRunning = false;
             this.activeBackendRunPipelineId = null;
-
-            const hasError = stateName === 'error' || stateName === 'failed' ||
-                logs.some(entry => String(entry?.state || '').toLowerCase() === 'error');
-
-            if (hasError) {
-                const errLog = logs.find(entry => String(entry?.state || '').toLowerCase() === 'error');
-                const errText = errLog?.message || pState?.message || `Status: ${stateName || 'error'}`;
+            this.activeChainRunId = null;
+            if (errText) {
                 this.runResults[tree.id] = 'error';
                 if (this.runState) {
                     this.runState.error = this.runState.active;
@@ -968,12 +994,24 @@ export default class PipelineEditor extends View {
                     this.runState.active = this.runState.steps.length;
                     this.runState.error = null;
                 }
-                this.showMessage?.(`Pipeline ${backendPipelineId} erfolgreich beendet (${logs.length} Log-Einträge).`);
+                if (writeLog) {
+                    const { storage, collection, rowCount } = resultOf(writeLog);
+                    const message = `Ergebnistabelle ${storage}.${collection} (${rowCount} Zeilen).`;
+                    this.showMessage?.(message);
+                    if (this.visualModelMessage) {
+                        this.visualModelMessage.textContent = message;
+                        this.visualModelMessage.hidden = false;
+                    }
+                } else {
+                    this.showMessage?.(`Pipeline ${backendPipelineId} erfolgreich beendet (${logs.length} Log-Einträge).`);
+                }
             }
 
             this.renderFlow();
         } catch (err) {
+            if (!stillCurrent()) return;
             this.stopPipelinePolling();
+            this.activeChainRunId = null;
             this.isRunning = false;
             this.activeBackendRunPipelineId = null;
             this.runResults[tree.id] = 'error';

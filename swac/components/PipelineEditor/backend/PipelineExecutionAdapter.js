@@ -58,6 +58,10 @@ export async function getPipelineStates(storage = CONFIG.storage, fetchImpl = fe
     return callJobExecution(CONFIG.endpoints.states, { storage }, 'GET', fetchImpl);
 }
 
+export async function getPipelineWriteConflicts(chainrunid, storage = CONFIG.storage, fetchImpl = fetch) {
+    return callJobExecution(CONFIG.endpoints.pipelineWriteConflicts, { chainrunid, storage }, 'GET', fetchImpl);
+}
+
 export async function loadPipelineActions(fetchImpl = fetch) {
     const data = await callJobExecution(CONFIG.endpoints.jobActions, {}, 'GET', fetchImpl);
     if (!data || !Array.isArray(data.actions)) {

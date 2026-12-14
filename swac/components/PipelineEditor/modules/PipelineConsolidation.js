@@ -51,17 +51,26 @@ export function consolidateRows(rowsA, rowsB, config) {
     }
     const aRows = entries(rowsA, timestamp_column_a);
     const bRows = entries(rowsB, timestamp_column_b);
-    const sorted = bRows.filter(b => b.time !== null).sort((a, b) => a.time - b.time || byId(a, b));
-    const unique = sorted.filter((b, i) => i === 0 || sorted[i - 1].time !== b.time);
+    const sorted = bRows.filter(b => b.time !== null).sort((a, b) => a.time - b.time);
+    const unique = [];
+    for (const row of sorted) {
+        const last = unique.at(-1);
+        if (!last || row.time !== last.time) unique.push(row);
+        else if (byId(row, last) < 0) unique[unique.length - 1] = row;
+    }
+    const columns = rows => new Set(rows.flatMap(row => Object.keys(row)));
+    const columnsA = columns(rowsA);
+    const columnsB = columns(rowsB);
     const used = new Set();
     const samples = [];
     let matched = 0;
     const pushSample = (a, b) => {
-        if (samples.length < SAMPLE_ROWS) samples.push({
-            difference_seconds: a && b ? Math.abs(a.time - b.time) / 1000000 : null,
-            source_a: a?.row ?? null,
-            source_b: b?.row ?? null
-        });
+        if (samples.length >= SAMPLE_ROWS) return;
+        const record = {};
+        for (const column of columnsA) record[`a_${column}`] = a?.row[column] ?? null;
+        for (const column of columnsB) record[`b_${column}`] = b?.row[column] ?? null;
+        record.difference_seconds = a && b ? Math.abs(a.time - b.time) / 1000000 : null;
+        samples.push(record);
     };
     for (const a of aRows) {
         let best = null;

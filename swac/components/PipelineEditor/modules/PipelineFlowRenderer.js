@@ -38,7 +38,7 @@ export function renderFlow() {
     editor.$('scriptPreview').textContent = `${scriptCount} Schritt(e) · ${activeScript.script || 'Bitte auswählen'}`;
 
     const targetConfig = p.targetConfig || {format: 'table', writeMode: 'replace'};
-    editor.$('targetPreview').textContent = p.target
+    editor.$('targetPreview').textContent = cons.configured ? 'Neue Tabelle pro Lauf' : p.target
         ? `${p.target} · ${targetConfig.format || 'table'} · ${targetConfig.writeMode || 'replace'}`
         : 'Bitte eingeben';
 
@@ -234,7 +234,7 @@ export function renderVisualTree() {
         });
         const targetY = baseY + interval * position;
         arrow(center(centralX), priorY + nodeHeight, center(centralX), targetY);
-        node(tree, centralX, targetY, 'target', 0, 'Ziel', p.target || 'Kein Ziel gewählt');
+        node(tree, centralX, targetY, 'target', 0, 'Ziel', con.configured ? 'Neue Tabelle pro Lauf' : p.target || 'Kein Ziel gewählt');
     });
     vm.stage.draggable(true);
 

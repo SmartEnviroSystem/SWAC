@@ -12,6 +12,7 @@ import {
     updatePipelineRecord
 } from "../backend/PipelineStorageClient.js";
 
+import { syncMatchingPipeline } from './PipelineMatchingJobs.js';
 import { prepareReadJob, syncDraftReadJob, READ_TEST_SIZE } from './PipelineReadJob.js';
 
 let editor = null;
@@ -89,6 +90,40 @@ async function syncJobChainEdges(chainId, jobIds) {
     }
 }
 
+async function persistMatchingTree(method, tree, name, snapshot, jobIds, status) {
+    if (!window.confirm(`Pipeline "${name}" mit Zeitstempel-Matching und eigener Ergebnistabelle pro Lauf speichern?`)) return;
+    if (status) status.textContent = 'Konsolidierungspipeline wird gespeichert …';
+
+    // Persist the draft identity first so retries can reuse the same jobs.
+    if (method === 'POST' && !tree.storedVisualId) {
+        const saved = await persistVisualRecord({
+            method: 'POST', name, definition: buildVisualDefinition({data: snapshot}, editor.ownScripts || [])
+        });
+        tree.storedVisualId = Number(saved.id);
+        tree.storedVisualBaseline = {name: saved.name, definition: saved.definition};
+        tree.isDraft = true;
+    }
+
+    const {pipelineId, writer} = await syncMatchingPipeline({
+        draftId: tree.storedVisualId,
+        backendPipelineId: Number(tree.backendPipelineId) || null,
+        name, data: snapshot, intermediateJobIds: jobIds
+    });
+    snapshot.consolidationWriterJobId = writer;
+    const definition = buildVisualDefinition({data: snapshot}, editor.ownScripts || [], {backendPipelineId: pipelineId});
+    const saved = await persistVisualRecord({
+        method: 'PUT', name, definition, id: tree.storedVisualId, baseline: tree.storedVisualBaseline
+    });
+    tree.name = saved.name;
+    tree.backendPipelineId = pipelineId;
+    tree.data.consolidationWriterJobId = writer;
+    tree.storedVisualBaseline = {name: saved.name, definition: saved.definition};
+    editor.renderFlow();
+    await editor.refreshStoredPipelines(`draft:${saved.id}`);
+    syncVisualPersistenceUi();
+    if (status) status.textContent = `Gespeichert. Konsolidierungspipeline ${pipelineId} ist ausführbar.`;
+}
+
 export async function persistVisualTree(method) {
     if (editor.visualPersistenceBusy) return;
 
@@ -114,6 +149,13 @@ export async function persistVisualTree(method) {
         }
         const snapshot = structuredClone(tree.data);
         const jobIds = collectConfiguredJobIds({ data: snapshot });
+        if (snapshot.consolidation?.configured) {
+            await persistMatchingTree(method, tree, name, snapshot, jobIds, status);
+            return;
+        }
+        if (snapshot.consolidationWriterJobId) {
+            throw new Error('Die gespeicherte Pipeline ist mit Matching-Jobs verknüpft. Konfiguriere die Konsolidierung erneut.');
+        }
         const autoRead = !jobIds.length && !tree.backendPipelineId;
         let readPlan = null;
         let readWarning = '';

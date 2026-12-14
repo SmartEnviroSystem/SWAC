@@ -95,10 +95,7 @@ export const forms = {
                   <input id="fieldConTolerance" type="number" min="0" max="86400" step="1" required>
                 </div>
 
-                <div class="pm-field">
-                  <label for="fieldConTarget">Gewünschte Konsolidierungs-Zieltabelle</label>
-                  <input id="fieldConTarget" type="text" required placeholder="consolidated_timeseries">
-                </div>
+                <p class="pm-field-help">Beim Ausführen der gespeicherten Pipeline wird pro Lauf eine neue Ergebnistabelle angelegt. Matching und Vorschau lesen beide Quellen ohne zusätzliche Pipeline-Filter.</p>
 
                 <button type="button" class="pm-btn" id="consolidationPreviewButton">Konsolidierung testen (SmartData)</button>
                 <p class="pm-field-help">Zeitliches Matching der geladenen Daten (max. 10.000 pro Quelle). Bis zu fünf Ergebnisbeispiele. Keine Speicherung, keine Filter und keine Job-Ausführung.</p>
