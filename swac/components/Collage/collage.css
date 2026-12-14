@@ -102,10 +102,10 @@
     padding-left: 3.5em;
 }
 
-/* Marks the selected image in the keogram */
+/* Marks the selected image in the keogram, red because blue is hard to see in front of the sky */
 .swac_collage_keogram_cursor {
     position: absolute;
-    background: #1e87f0;
+    background: #e60000;
     box-shadow: 0 0 0 1px #fff;
     pointer-events: none;
 }
