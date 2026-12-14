@@ -24,6 +24,7 @@ var Dataselect_de = {
     notimeattr: 'Keine gemeinsame Zeitspalte',
     loading: 'Wird geladen ...',
     noattributes: 'Keine passenden Messwerte',
+    search: 'Gerät suchen ...',
     structureerror: 'Die Datenstruktur konnte nicht geladen werden.',
     info_set: 'Das Gerät, dessen Daten verwendet werden. Angeboten werden alle Einträge der Datenquelle, für die eine Datentabelle hinterlegt ist.',
     info_set_multiple: 'Die Geräte, deren Daten verwendet werden. Mehrere können ausgewählt werden. Angeboten werden alle Einträge der Datenquelle, für die eine Datentabelle hinterlegt ist.',
