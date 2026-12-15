@@ -7,6 +7,12 @@ export default class Present extends View {
     constructor(options = {}) {
         super(options);
         this.name = 'Present';
+        if (typeof options.datadescription === 'string')
+            this.options.datadescription = options.datadescription.replace(/^#/, '');
+        this.rowsBySet = new Map();
+        this.pendingRows = new Set();
+        this.hiddenColorValues = new Map();
+        this.options.renderPageSize = Number(options.renderPageSize ?? 50);
         this.desc.text = 'Presents two dimensional datasets no matter of the number or names of columns. There are different templates for default presentation.';
         this.desc.developers = 'Florian Fehring (HSBI)';
         this.desc.license = 'GNU Lesser General Public License';
@@ -63,6 +69,16 @@ export default class Present extends View {
             name: 'arangeable',
             desc: 'If true makes the presented data arangeable'
         };
+        this.desc.opts[1] = {
+            name: 'datadescription',
+            desc: 'Optional legend ID with or without # to limit cell visibility changes to one Datadescription.',
+            example: 'my_legend'
+        };
+        this.desc.opts[2] = {
+            name: 'renderPageSize',
+            desc: "Rows rendered per page with lazyLoadMode 'end'. Defaults to 50. Use 0 to render all loaded rows.",
+            example: 50
+        };
         this.desc.opts.push({
             name: 'rowHover',
             desc: 'Optional table row hover: 3% shading, plus 3% for expanded TableHierarchy groups.'
@@ -106,6 +122,24 @@ export default class Present extends View {
 
     init() {
         return new Promise((resolve, reject) => {
+            this.legendVisibilityHandler = event => {
+                const legend = event.target;
+                const {attribute, value, hidden} = event.detail;
+                const key = JSON.stringify([legend.id, attribute, value]);
+                if (hidden) {
+                    const configured = this.options.datadescription && document.getElementById(this.options.datadescription);
+                    if (configured && configured !== legend)
+                        return;
+                    if (!configured && document.querySelectorAll('.swac_datadescription_legendtitle').length > 1
+                            && (this.options.datadescription || !legend.swac_comp.formatedDataElements.includes(this.requestor)))
+                        return;
+                    this.hiddenColorValues.set(key, {legend, attribute, valueKey: String(value)});
+                } else if (!this.hiddenColorValues.delete(key)) {
+                    return;
+                }
+                this.applyColorVisibility();
+            };
+            document.addEventListener('swac_datadescription_visibility', this.legendVisibilityHandler);
             if (this.options.rowHover === true) {
                 this.requestor.classList.add('swac_present_rowhover');
                 if (!document.getElementById('swac_present_rowhover_style')) {
@@ -132,12 +166,117 @@ export default class Present extends View {
         });
     }
 
+    applyColorVisibility(rows, addedSet) {
+        // Plugins may replace the original rows with a transformed table.
+        const elements = rows || this.requestor.querySelectorAll(
+                '.swac_repeatedForSet, .swac_repeatedForChild, .swac_datafilterbar_displayrow');
+        for (const element of elements) {
+            if (!rows && element.closest('[swa]') !== this.requestor)
+                continue;
+            const set = addedSet || element.swac_dataset
+                    || this.data[element.getAttribute('swac_fromname')]?.getSet(element.getAttribute('swac_setid'));
+            if (!set)
+                continue;
+            const hiddenAttributes = new Set();
+            for (const {legend, attribute, valueKey} of this.hiddenColorValues.values()) {
+                if (!(attribute in set) && !(attribute.split('.')[0] in set))
+                    continue;
+                const description = legend.swac_comp;
+                const value = set[attribute] ?? description.getDescribedValue(set, attribute);
+                if (value != null && value !== '' && description.getLegendValueKey(attribute, value) === valueKey)
+                    hiddenAttributes.add(attribute);
+            }
+            for (const field of element.querySelectorAll('[swac_attrname], td[attrname], [swac_datafilterbar_col]')) {
+                if (field.classList.contains('swac_repeatedForAttribute') || field.closest('[swa]') !== this.requestor
+                        || field.closest('.swac_repeatedForSet, .swac_repeatedForChild, .swac_datafilterbar_displayrow') !== element)
+                    continue;
+                const attribute = field.getAttribute('swac_datafilterbar_col')
+                        || field.getAttribute('swac_attrname') || field.getAttribute('attrname');
+                // table_per_dataset stores the attribute on a label/value row.
+                const parentCell = field.closest('td');
+                const cell = field.matches('tr') ? field.lastElementChild
+                        : parentCell && element.contains(parentCell) ? parentCell : field;
+                cell?.classList.toggle('swac_legend_hidden', hiddenAttributes.has(attribute));
+            }
+        }
+    }
+
+    notifyAddSet(source, set) {
+        const size = this.options.renderPageSize;
+        if (this.options.lazyLoadMode !== 'end' || !Number.isInteger(size) || size <= 0
+                || (!this.pendingRows.size && this.rowsBySet.size < size)) {
+            return super.notifyAddSet(source, set);
+        }
+        this.pendingRows.add(set);
+        if (this.pendingRows.size === 1)
+            this.recheckEndMarker();
+    }
+
+    onEndVi(entries) {
+        this.endMarker = entries.at(-1).target;
+        if (entries.at(-1).isIntersecting)
+            super.onEndVi(entries);
+    }
+
+    addDataLazy() {
+        if (!this.pendingRows.size)
+            return super.addDataLazy();
+        this.renderNextPage();
+        if (this.pendingRows.size || this.lastrequest)
+            this.recheckEndMarker();
+    }
+
+    renderNextPage() {
+        let remaining = this.options.renderPageSize;
+        this.pageAttributes = super.getAvailableAttributes();
+        try {
+            for (const set of this.pendingRows) {
+                this.pendingRows.delete(set);
+                super.notifyAddSet(this.data[set.swac_fromName], set);
+                if (--remaining <= 0)
+                    break;
+            }
+        } finally {
+            this.pageAttributes = null;
+        }
+    }
+
+    recheckEndMarker() {
+        if (this.endMarker) {
+            this.endViOb.unobserve(this.endMarker);
+            this.endViOb.observe(this.endMarker);
+        }
+    }
+
+    getAvailableAttributes() {
+        return this.pageAttributes || super.getAvailableAttributes();
+    }
+
     afterAddSet(set, repeateds) {
         // Get repeateds if they are unkown
         if (!repeateds) {
             repeateds = this.requestor.querySelectorAll('[swac_setid="' + set.id + '"][swac_fromName="' + set.swac_fromName + '"]');
         }
 
+        this.rowsBySet.set(set, repeateds);
         super.afterAddSet(set, repeateds);
+        if (this.hiddenColorValues.size)
+            this.applyColorVisibility(repeateds, set);
+    }
+
+    notifyDelSet(set) {
+        this.pendingRows.delete(set);
+        this.rowsBySet.delete(set);
+        super.notifyDelSet(set);
+    }
+
+    delete() {
+        document.removeEventListener('swac_datadescription_visibility', this.legendVisibilityHandler);
+        this.hiddenColorValues.clear();
+        this.endViOb.disconnect();
+        this.endMarker = null;
+        this.pendingRows.clear();
+        this.rowsBySet.clear();
+        super.delete();
     }
 }

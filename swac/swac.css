@@ -16,6 +16,15 @@
 .swac_repeatForPluginCont {
     display: none;
 }
+/* Keep hidden values in the table grid so adjacent cells stay under their headers. */
+.swac_legend_hidden,
+.swac_legend_hidden * {
+    visibility: hidden !important;
+}
+.swac_legend_hidden {
+    background: transparent !important;
+    border-color: transparent !important;
+}
 .swac_dontdisplay {
     display: none !important;
 }

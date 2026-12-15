@@ -1,4 +1,4 @@
-import Present from '../Present/Present.js';
+import Present from '../Present/Present.js?ver=15.12.2026.1';
 import SWAC from '../../swac.js';
 import defaultLabels from './langs/en.js';
 
@@ -6,7 +6,7 @@ export default class Heatmap extends Present {
 
     constructor(options = {}) {
         let heatmapOptions = Object.assign({mode: 'numbers', categories: {}, rowLabelAttribute: 'name',
-            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: [],
+            lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: [],
             cornerLabel: null, cellText: null}, options);
         // Present's component-specific plugins are not located in Heatmap/plugins.
         if (!heatmapOptions.plugins)
@@ -29,21 +29,13 @@ export default class Heatmap extends Present {
         const categoryTemplate = {name: 'categories', style: 'categories', desc: 'Device and period status grid.'};
         if (this.options.mode === 'categories')
             this.desc.templates.unshift(categoryTemplate);
-        this.rowsBySet = new Map();
-        this.pendingRows = new Set();
         this.dirtyRows = new Set();
         this.categoryColumns = [];
-        this.hiddenColorValues = new Map();
         this.statisticMode = 'median';
         this.desc.opts[1] = {
             name: 'datadescription',
             desc: 'Datadescription ID without #. Required in numeric mode.',
             example: 'heatmap_legend'
-        };
-        this.desc.opts[2] = {
-            name: 'renderPageSize',
-            desc: 'Rows rendered per page. Defaults to 50. Use 0 to render all rows.',
-            example: 100
         };
         this.desc.opts[3] = {
             name: 'mode',
@@ -131,18 +123,6 @@ export default class Heatmap extends Present {
                     thisRef.renderColors();
             };
             legend.addEventListener('change', thisRef.legendChangeHandler);
-            thisRef.legendVisibilityHandler = event => {
-                const {attribute, value, color, hidden} = event.detail || {};
-                if (!attribute || value === undefined)
-                    return;
-                const key = attribute + '\u0000' + value;
-                if (hidden)
-                    thisRef.hiddenColorValues.set(key, {attribute, color});
-                else
-                    thisRef.hiddenColorValues.delete(key);
-                thisRef.applyColorVisibility();
-            };
-            legend.addEventListener('swac_Datadescription_' + legend.id + '_visibility', thisRef.legendVisibilityHandler);
             window.swac.reactions.addReaction(function () {
                 thisRef.renderColors();
             }, thisRef.requestor.id, thisRef.options.datadescription);
@@ -209,80 +189,16 @@ export default class Heatmap extends Present {
         }
     }
 
-    applyColorVisibility() {
-        const normalize = color => {
-            const probe = document.createElement('span');
-            probe.style.color = color;
-            document.body.append(probe);
-            const result = getComputedStyle(probe).color;
-            probe.remove();
-            return result;
-        };
-        const hiddenColors = new Map();
-        for (const {attribute, color} of this.hiddenColorValues.values()) {
-            if (!hiddenColors.has(attribute))
-                hiddenColors.set(attribute, new Set());
-            hiddenColors.get(attribute).add(normalize(color));
-        }
-        for (const row of this.requestor.querySelectorAll('.swac_repeatedForSet')) {
-            const hide = [...row.querySelectorAll('.swac_repeatedForValue[swac_attrname]')].some(cell =>
-                hiddenColors.get(cell.getAttribute('swac_attrname'))?.has(getComputedStyle(cell).backgroundColor));
-            row.hidden = hide;
-        }
-    }
-
-    notifyAddSet(source, set) {
-        if (!this.pendingRows.size && (this.options.renderPageSize <= 0 || this.rowsBySet.size < this.options.renderPageSize)) {
-            return super.notifyAddSet(source, set);
-        }
-        this.pendingRows.add(set);
-        if (this.pendingRows.size === 1)
-            this.recheckEndMarker();
-    }
-
-    onEndVi(entries) {
-        this.endMarker = entries.at(-1).target;
-        if (entries.at(-1).isIntersecting)
-            super.onEndVi(entries);
-    }
-
-    addDataLazy() {
-        if (!this.pendingRows.size)
-            return super.addDataLazy();
-        let remaining = this.options.renderPageSize;
-        this.pageAttributes = super.getAvailableAttributes();
-        try {
-            for (const set of this.pendingRows) {
-                this.pendingRows.delete(set);
-                super.notifyAddSet(this.data[set.swac_fromName], set);
-                if (--remaining <= 0)
-                    break;
-            }
-        } finally {
-            this.pageAttributes = null;
-        }
+    renderNextPage() {
+        super.renderNextPage();
         if (this.options.mode !== 'categories')
             this.renderColors(false);
-        if (this.pendingRows.size || this.lastrequest)
-            this.recheckEndMarker();
-    }
-
-    recheckEndMarker() {
-        if (this.endMarker) {
-            this.endViOb.unobserve(this.endMarker);
-            this.endViOb.observe(this.endMarker);
-        }
-    }
-
-    getAvailableAttributes() {
-        return this.pageAttributes || super.getAvailableAttributes();
     }
 
     afterAddSet(set, repeateds) {
-        this.rowsBySet.set(set, repeateds || []);
+        super.afterAddSet(set, repeateds);
         if (this.options.mode === 'categories')
             this.scheduleCategoryRows(set);
-        super.afterAddSet(set, repeateds);
     }
 
     notifyChangedValue(set, attribute) {
@@ -309,9 +225,7 @@ export default class Heatmap extends Present {
     }
 
     notifyDelSet(set) {
-        this.pendingRows.delete(set);
         super.notifyDelSet(set);
-        this.rowsBySet.delete(set);
         if (this.options.mode === 'categories')
             this.scheduleCategoryRows(set);
     }
@@ -633,9 +547,6 @@ export default class Heatmap extends Present {
         this.deleted = true;
         this.statisticModeSelector?.remove();
         this.legendWorker?.terminate();
-        this.endViOb.disconnect();
-        this.pendingRows.clear();
-        this.rowsBySet.clear();
         window.swac.loadedComponents.delete(this.requestor.id);
         if (this.options.mode === 'categories') {
             this.requestor.removeEventListener('click', this.categoryClick);
