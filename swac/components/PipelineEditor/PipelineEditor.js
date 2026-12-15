@@ -240,8 +240,24 @@ export default class PipelineEditor extends View {
          * Eine tatsächliche Datenverarbeitung oder Serverspeicherung erfolgt
          * durch diesen Handler nicht.
          */
-        this.$('detailsForm').addEventListener('submit', event => {
+        this.$('detailsForm').addEventListener('submit', async event => {
             event.preventDefault();
+
+            // Test first, then apply successful settings.
+            if (['filter', 'consolidation'].includes(this.currentStep)) {
+                const btn = this.$('submitSettings');
+                const pipeline = this.pipeline;
+
+                if (!btn?.runPreview || btn.disabled) return;
+
+                const ok = await btn.runPreview();
+
+                if (!ok ||
+                    this.pipeline !== pipeline ||
+                    this.$('submitSettings') !== btn) {
+                    return;
+                }
+            }
 
             if (this.currentStep === 'source') {
                 const sourceField = this.$('fieldSource');
@@ -318,7 +334,7 @@ export default class PipelineEditor extends View {
                 this.renderFlow?.();
 
                 this.showMessage?.(
-                    'Konsolidierung konfiguriert. Noch keine Daten zusammengeführt oder gespeichert.'
+                    'Konsolidierung getestet und im Browser übernommen.'
                 );
 
                 return;
@@ -619,7 +635,7 @@ export default class PipelineEditor extends View {
         if (step === 'consolidation') {
             const submitBtn = this.$('submitSettings');
             if (submitBtn) {
-                submitBtn.textContent = 'Konsolidierung übernehmen';
+                submitBtn.textContent = 'Konsolidierung testen und übernehmen';
             }
 
             this.setupConsolidationPanel?.();
@@ -770,7 +786,7 @@ export default class PipelineEditor extends View {
         if (targetEl) targetEl.value = c.target_table || '';
 
         const updatePreview = () => {
-            if (jsonEl) jsonEl.textContent = 'Einstellungen verändert – bitte Konsolidierung übernehmen.';
+            if (jsonEl) jsonEl.textContent = 'Einstellungen verändert – bitte Konsolidierung testen und übernehmen.';
             if (hintEl) hintEl.textContent = 'Noch nicht übernommen. Es werden keine Daten verarbeitet.';
         };
 

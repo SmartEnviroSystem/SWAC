@@ -166,7 +166,7 @@ export async function setupFilterPanel(
     const column = editor.$('fieldFilterColumn');
     const operator = editor.$('fieldFilterOperator');
     const value = editor.$('fieldFilterValue');
-    const button = editor.$('filterPreviewButton');
+    const button = editor.$('submitSettings');
     const status = editor.$('filterPreviewStatus');
     const output = editor.$('filterPreviewOutput');
     const help = editor.$('filterColumnHelp');
@@ -235,10 +235,12 @@ export async function setupFilterPanel(
 
         button.disabled =
             column.dataset.ready !== 'true' ||
-            !type ||
-            !numericType.test(type) ||
-            !Object.hasOwn(comparisons, operator.value) ||
-            !value.value.trim();
+            (Boolean(column.value || value.value.trim()) && (
+                !type ||
+                !numericType.test(type) ||
+                !Object.hasOwn(comparisons, operator.value) ||
+                !value.value.trim()
+            ));
     }
 
     for (const field of [column, operator, value]) {
@@ -250,9 +252,17 @@ export async function setupFilterPanel(
 
     // Filter testen
 
-    button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = 'Filter testen und übernehmen';
+
+    button.runPreview = async () => {
 
         resetPreview();
+
+        if (button.disabled) return false;
+
+        // A numeric condition is optional.
+        if (!column.value) return true;
 
         const token = revision;
 
@@ -350,8 +360,7 @@ export async function setupFilterPanel(
                 );
 
                 output.hidden = false;
-
-                return;
+                return true;
             }
 
             // Bestehende Funktion für eine einzelne Quelle
@@ -453,7 +462,7 @@ export async function setupFilterPanel(
             );
 
             output.hidden = false;
-
+            return true;
         } catch (error) {
 
             if (stillCurrent()) {
@@ -471,7 +480,7 @@ export async function setupFilterPanel(
                 button.disabled = false;
             }
         }
-    });
+    };
 
     // Filterfelder laden
 

@@ -131,13 +131,13 @@ export function previewRows(pipeline, config) {
 
 export function setupConsolidationPreview(editor) {
     const pipeline = editor.pipeline;
-    const button = editor.$('consolidationPreviewButton');
+    const button = editor.$('submitSettings');
     const status = editor.$('consolidationPreviewStatus');
     const output = editor.$('consolidationPreviewOutput');
     const form = editor.$('detailsForm');
     if (![button, status, output, form].every(Boolean)) return;
     let revision = 0, pending = null;
-    const current = () => editor.pipeline === pipeline && editor.$('consolidationPreviewButton') === button;
+    const current = () => editor.pipeline === pipeline && editor.$('submitSettings') === button;
     const reset = () => {
         previews.delete(pipeline);
         revision++;
@@ -152,7 +152,7 @@ export function setupConsolidationPreview(editor) {
         field.addEventListener('input', reset);
         field.addEventListener('change', reset);
     }
-    button.addEventListener('click', async () => {
+    button.runPreview = async () => {
         reset();
         const token = revision;
         const stillCurrent = () => current() && revision === token;
@@ -190,6 +190,7 @@ export function setupConsolidationPreview(editor) {
                 + `${result.total} Ergebniszeilen (aus den geladenen Daten). Keine Daten gespeichert.`;
             output.textContent = JSON.stringify(result.samples, null, 2);
             output.hidden = false;
+            return true;
         } catch (error) {
             if (stillCurrent()) status.textContent = `Konsolidierungstest fehlgeschlagen: ${error.message}`;
         } finally {
@@ -199,5 +200,5 @@ export function setupConsolidationPreview(editor) {
                 button.disabled = false;
             }
         }
-    });
+    };
 }
