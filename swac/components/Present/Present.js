@@ -12,6 +12,7 @@ export default class Present extends View {
         this.rowsBySet = new Map();
         this.pendingRows = new Set();
         this.hiddenColorValues = new Map();
+        this.legendAttributes = new Set();
         this.options.renderPageSize = Number(options.renderPageSize ?? 50);
         this.desc.text = 'Presents two dimensional datasets no matter of the number or names of columns. There are different templates for default presentation.';
         this.desc.developers = 'Florian Fehring (HSBI)';
@@ -126,16 +127,30 @@ export default class Present extends View {
                 const legend = event.target;
                 const {attribute, value, hidden} = event.detail;
                 const key = JSON.stringify([legend.id, attribute, value]);
+                const configured = this.options.datadescription && document.getElementById(this.options.datadescription);
+                let legends = configured ? [configured] : Array.from(document.querySelectorAll('[swa]'))
+                        .filter(source => source.swac_comp?.name === 'Datadescription');
+                if (!configured && legends.length > 1)
+                    legends = legends.filter(source => !this.options.datadescription
+                            && source.swac_comp.formatedDataElements.includes(this.requestor));
                 if (hidden) {
-                    const configured = this.options.datadescription && document.getElementById(this.options.datadescription);
-                    if (configured && configured !== legend)
-                        return;
-                    if (!configured && document.querySelectorAll('.swac_datadescription_legendtitle').length > 1
-                            && (this.options.datadescription || !legend.swac_comp.formatedDataElements.includes(this.requestor)))
+                    if (!legends.includes(legend))
                         return;
                     this.hiddenColorValues.set(key, {legend, attribute, valueKey: String(value)});
                 } else if (!this.hiddenColorValues.delete(key)) {
                     return;
+                }
+                // Include untouched legends so the first click cannot hide another attribute.
+                this.legendAttributes.clear();
+                for (const source of legends) {
+                    const description = source.swac_comp;
+                    const {activeSource, activeSet} = description.options;
+                    const definitions = description.data[activeSource]?.getSet(activeSet);
+                    for (const name in definitions) {
+                        const values = definitions[name]?.values;
+                        if (values && Object.keys(values).length)
+                            this.legendAttributes.add(name);
+                    }
                 }
                 this.applyColorVisibility();
             };
@@ -186,6 +201,8 @@ export default class Present extends View {
                 if (value != null && value !== '' && description.getLegendValueKey(attribute, value) === valueKey)
                     hiddenAttributes.add(attribute);
             }
+            let hasHiddenValue = false;
+            let hasVisibleValue = false;
             for (const field of element.querySelectorAll('[swac_attrname], td[attrname], [swac_datafilterbar_col]')) {
                 if (field.classList.contains('swac_repeatedForAttribute') || field.closest('[swa]') !== this.requestor
                         || field.closest('.swac_repeatedForSet, .swac_repeatedForChild, .swac_datafilterbar_displayrow') !== element)
@@ -196,7 +213,24 @@ export default class Present extends View {
                 const parentCell = field.closest('td');
                 const cell = field.matches('tr') ? field.lastElementChild
                         : parentCell && element.contains(parentCell) ? parentCell : field;
-                cell?.classList.toggle('swac_legend_hidden', hiddenAttributes.has(attribute));
+                const hidden = hiddenAttributes.has(attribute);
+                cell?.classList.toggle('swac_legend_hidden', hidden);
+                if (cell && !cell.hidden && (hidden || this.legendAttributes.has(attribute))) {
+                    hasHiddenValue ||= hidden;
+                    hasVisibleValue ||= !hidden;
+                }
+            }
+            if (!element.matches('tr'))
+                continue;
+            // Only restore rows that the legend itself hid.
+            if (hasHiddenValue && !hasVisibleValue) {
+                if (!element.hidden) {
+                    element.dataset.legendHidden = 'true';
+                    element.hidden = true;
+                }
+            } else if (element.dataset.legendHidden) {
+                delete element.dataset.legendHidden;
+                element.hidden = false;
             }
         }
     }
