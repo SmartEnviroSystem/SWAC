@@ -6,7 +6,7 @@ export default class Heatmap extends Present {
     constructor(options = {}) {
         let heatmapOptions = Object.assign({mode: 'numbers', categories: {}, rowLabelAttribute: 'name',
             renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: [],
-            cornerLabel: null, cellText: null}, options);
+            cornerLabel: null, cellText: null, rowMessages: {}}, options);
         // Present's component-specific plugins are not located in Heatmap/plugins.
         if (!heatmapOptions.plugins)
             heatmapOptions.plugins = new Map();
@@ -88,6 +88,12 @@ export default class Heatmap extends Present {
             desc: 'Category mode: function (set, column) returning a short text shown in the tile instead of the icon, e.g. a percentage, or null for none. The text is also added to the tooltip.',
             type: 'Function',
             example: '(set, column) => null'
+        };
+        this.desc.opts[11] = {
+            name: 'rowMessages',
+            desc: 'Category mode: texts by set id. Such a row shows its text over all columns instead of the tiles, e.g. when the data of the set could not be loaded.',
+            type: 'Object',
+            example: {7: 'Data table not found'}
         };
         this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
         this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_row_toggled', desc: 'Row hidden or shown with the eye button. Event detail contains set and hidden (true if the row is hidden now).'});
@@ -318,6 +324,22 @@ export default class Heatmap extends Present {
             const heading = row.cells[0];
             heading.textContent = set[label] ?? set.id;
             if (changed)
+                row.replaceChildren(heading);
+            // A row with a message shows it over all columns instead of the tiles
+            const message = this.options.rowMessages[set.id];
+            const messageCell = row.cells[1]?.classList.contains('heatmap-row-message') ? row.cells[1] : null;
+            if (message) {
+                let cell = messageCell;
+                if (!cell) {
+                    row.replaceChildren(heading);
+                    cell = row.insertCell();
+                    cell.className = 'heatmap-row-message';
+                }
+                cell.colSpan = columns.length;
+                cell.textContent = message;
+                continue;
+            }
+            if (messageCell)
                 row.replaceChildren(heading);
             columns.forEach((key, index) => {
                 let button = row.cells[index + 1]?.firstElementChild;
