@@ -1,63 +1,168 @@
 import { CONFIG, url as apiUrl } from '../config/PipelineConfig.js';
 
-import { consolidateRows, fetchRows } from './PipelineConsolidation.js';
+import { previewRows } from './PipelineConsolidation.js';
 
-// Filter-Vorschau: lesender SmartData-Aufruf, keine Job-Ausführung.
-const numericType = /^(?:int[248]?|smallint|integer|bigint|float[48]?|real|double precision|numeric|decimal)$/i;
-const integerType = /^(?:int[248]?|smallint|integer|bigint)$/i;
+// Unterstützte numerische Datentypen
+
+const numericType =
+    /^(?:int[248]?|smallint|integer|bigint|float[48]?|real|double precision|numeric|decimal)$/i;
+
+const integerType =
+    /^(?:int[248]?|smallint|integer|bigint)$/i;
+
+// Vergleichsoperatoren
+
 const comparisons = {
-    gt: (a, b) => a > b, gte: (a, b) => a >= b,
-    lt: (a, b) => a < b, lte: (a, b) => a <= b,
-    eq: (a, b) => a === b, neq: (a, b) => a !== b
+    gt: (a, b) => a > b,
+    gte: (a, b) => a >= b,
+    lt: (a, b) => a < b,
+    lte: (a, b) => a <= b,
+    eq: (a, b) => a === b,
+    neq: (a, b) => a !== b
 };
 
-export function buildFilterQuery(table, column, operator, value, type) {
+// Filter für eine einzelne Datenquelle
+
+export function buildFilterQuery(
+    table,
+    column,
+    operator,
+    value,
+    type
+) {
+
     if (!table || !column || /[,]/.test(column)) {
-        throw new Error('Bitte eine gültige Tabelle und Spalte auswählen.');
+        throw new Error(
+            'Bitte eine gültige Tabelle und Spalte auswählen.'
+        );
     }
-    if (!numericType.test(type) || !Object.hasOwn(comparisons, operator)) {
-        throw new Error('Die Vorschau unterstützt derzeit nur numerische Vergleiche.');
+
+    if (
+        !numericType.test(type) ||
+        !Object.hasOwn(comparisons, operator)
+    ) {
+        throw new Error(
+            'Die Vorschau unterstützt derzeit nur numerische Vergleiche.'
+        );
     }
+
     const number = numericValue(value, type);
-    const apiOperator = ({gte: 'ge', lte: 'le'})[operator] || operator;
-    const query = new URLSearchParams({filter: `${column},${apiOperator},${number}`});
+
+    const apiOperator = ({
+        gte: 'ge',
+        lte: 'le'
+    })[operator] || operator;
+
+    const query = new URLSearchParams({
+        filter: `${column},${apiOperator},${number}`
+    });
+
     return `${apiUrl(CONFIG.endpoints.records, table)}&${query.toString()}`;
 }
 
+// Eingabewert überprüfen
+
 function numericValue(value, type) {
+
     const raw = String(value).trim();
+
     if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
-        throw new Error('Bitte eine Zahl mit Punkt als Dezimaltrennzeichen eingeben.');
+        throw new Error(
+            'Bitte eine Zahl mit Punkt als Dezimaltrennzeichen eingeben.'
+        );
     }
+
     const number = Number(raw);
-    if (!Number.isFinite(number) || (integerType.test(type) && !Number.isSafeInteger(number))) {
-        throw new Error('Ungültiger oder nicht sicher darstellbarer Zahlenwert.');
+
+    if (
+        !Number.isFinite(number) ||
+        (integerType.test(type) && !Number.isSafeInteger(number))
+    ) {
+        throw new Error(
+            'Ungültiger oder nicht sicher darstellbarer Zahlenwert.'
+        );
     }
+
     return number;
 }
 
-export function checkNumericRecords(records, column, operator, value, type) {
+// Ergebnisse einer einzelnen Datenquelle überprüfen
+
+export function checkNumericRecords(
+    records,
+    column,
+    operator,
+    value,
+    type
+) {
+
     const number = Number(value);
+
     return records.every(row => {
+
         const actual = row?.[column];
-        return typeof actual === 'number' && Number.isFinite(actual)
-            && (!integerType.test(type) || Number.isSafeInteger(actual))
-            && comparisons[operator](actual, number);
+
+        return typeof actual === 'number' &&
+            Number.isFinite(actual) &&
+            (!integerType.test(type) ||
+                Number.isSafeInteger(actual)) &&
+            comparisons[operator](actual, number);
     });
 }
 
+// Filterauswahl überprüfen
+
 export function validateFilterSelection(editor) {
+
     const field = editor.$('fieldFilterColumn');
+
     if (!field || field.dataset.ready !== 'true') {
         return 'Filter-Spalten sind noch nicht verfügbar.';
     }
+
     if (field.selectedOptions[0]?.dataset.missing === 'true') {
-        return 'Die gespeicherte Filterspalte fehlt in der gewählten Quelle.';
+        return 'Das gespeicherte Filterfeld ist nicht verfügbar.';
     }
+
     return null;
 }
 
-export async function setupFilterPanel(editor, savedFilter = {}) {
+// NEU: Numerische Felder aus dem JSON-Ergebnis erkennen
+
+function collectNumbers(obj, path, fields) {
+
+    for (const [name, value] of Object.entries(obj)) {
+
+        const parts = [...path, name];
+
+        if (Number.isFinite(value)) {
+
+            const label = parts
+                .map(k => k.replace(/[\\.]/g, '\\$&'))
+                .join('.');
+
+            fields.set(label, parts);
+
+        } else if (
+            value &&
+            typeof value === 'object' &&
+            !Array.isArray(value)
+        ) {
+
+            // Verschachtelte JSON-Objekte untersuchen
+
+            collectNumbers(value, parts, fields);
+        }
+    }
+}
+
+// Filterbereich initialisieren
+
+export async function setupFilterPanel(
+    editor,
+    savedFilter = {}
+) {
+
     const column = editor.$('fieldFilterColumn');
     const operator = editor.$('fieldFilterOperator');
     const value = editor.$('fieldFilterValue');
@@ -65,160 +170,484 @@ export async function setupFilterPanel(editor, savedFilter = {}) {
     const status = editor.$('filterPreviewStatus');
     const output = editor.$('filterPreviewOutput');
     const help = editor.$('filterColumnHelp');
-    if (![column, operator, value, button, status, output, help].every(Boolean)) return;
+
+    if (
+        ![column, operator, value, button,
+            status, output, help].every(Boolean)
+    ) {
+        return;
+    }
 
     const pipeline = editor.pipeline;
+
     const table = pipeline?.source;
-    const current = () => editor.pipeline === pipeline && editor.$('fieldFilterColumn') === column;
-    const config = pipeline?.consolidation?.configured ? pipeline.consolidation : null;
+
+    const current = () =>
+        editor.pipeline === pipeline &&
+        editor.$('fieldFilterColumn') === column;
+
+    const config =
+        pipeline?.consolidation?.configured
+            ? pipeline.consolidation
+            : null;
+
+    // NEU: JSON-Felder und konsolidierte Daten speichern
+
     const fields = new Map();
+
+    const combined = [];
+
+    const key = () => JSON.stringify([
+        pipeline.source,
+        pipeline.consolidation
+    ]);
+
+    const initial = key();
+
     const attributes = new Map();
+
     let revision = 0;
+
     let pending = null;
 
+    // Vorschau zurücksetzen
+
     function resetPreview() {
+
         revision++;
+
         pending?.abort();
+
         pending = null;
+
         output.hidden = true;
+
         output.textContent = '';
+
         status.textContent = '';
+
         const type = attributes.get(column.value);
-        value.inputMode = numericType.test(type || '') ? 'decimal' : 'text';
-        button.disabled = column.dataset.ready !== 'true' || !type
-            || !numericType.test(type) || !Object.hasOwn(comparisons, operator.value)
-            || !value.value.trim();
+
+        value.inputMode =
+            numericType.test(type || '')
+                ? 'decimal'
+                : 'text';
+
+        button.disabled =
+            column.dataset.ready !== 'true' ||
+            !type ||
+            !numericType.test(type) ||
+            !Object.hasOwn(comparisons, operator.value) ||
+            !value.value.trim();
     }
+
     for (const field of [column, operator, value]) {
+
         field.addEventListener('input', resetPreview);
+
         field.addEventListener('change', resetPreview);
     }
 
+    // Filter testen
+
     button.addEventListener('click', async () => {
+
         resetPreview();
+
         const token = revision;
+
         const chosen = column.value;
+
         const op = operator.value;
+
         const raw = value.value;
+
         const type = attributes.get(chosen);
-        const stillCurrent = () => current() && revision === token;
+
+        const stillCurrent = () =>
+            current() && revision === token;
+
         try {
 
             const controller = new AbortController();
+
             pending = controller;
+
             button.disabled = true;
+
+            // NEU: Filter direkt auf das
+            // konsolidierte JSON anwenden
+
             if (config) {
+
                 const field = fields.get(chosen);
-                if (!field || !numericType.test(type) || !Object.hasOwn(comparisons, op)) {
-                    throw new Error('Bitte eine numerische Spalte und einen Vergleich auswählen.');
+
+                if (
+                    !field ||
+                    !numericType.test(type) ||
+                    !Object.hasOwn(comparisons, op)
+                ) {
+                    throw new Error(
+                        'Bitte ein numerisches Feld und einen Vergleich auswählen.'
+                    );
                 }
+
                 const threshold = numericValue(raw, type);
-                status.textContent = 'Lade beide Quellen aus SmartData ...';
-                const [a, b] = await Promise.all(['source_a', 'source_b'].map(side =>
-                    fetchRows(config[side], controller.signal)));
-                if (!stillCurrent()) return;
-                const result = consolidateRows(a, b, config, row => {
-                    const actual = row[field.side]?.[field.name];
-                    if (actual == null) return false;
-                    if (!Number.isFinite(actual) || (integerType.test(type) && !Number.isSafeInteger(actual))) {
-                        throw new Error('Ungültiger Zahlenwert in der gewählten Spalte.');
+
+                if (key() !== initial) {
+                    throw new Error(
+                        'Datenquelle geändert. Filter erneut öffnen.'
+                    );
+                }
+
+                // Alle konsolidierten Datensätze filtern
+
+                const rows = combined.filter(row => {
+
+                    const actual = field.reduce(
+                        (obj, part) =>
+                            obj != null &&
+                            Object.hasOwn(obj, part)
+                                ? obj[part]
+                                : undefined,
+                        row
+                    );
+
+                    // Fehlende Werte ignorieren
+
+                    if (!Number.isFinite(actual)) {
+                        return false;
                     }
-                    return comparisons[op](actual, threshold);
+
+                    if (
+                        Number.isInteger(actual) &&
+                        !Number.isSafeInteger(actual)
+                    ) {
+                        throw new Error(
+                            'Zahlenwert außerhalb des sicheren Bereichs.'
+                        );
+                    }
+
+                    return comparisons[op](
+                        actual,
+                        threshold
+                    );
                 });
-                status.textContent = `${result.accepted} von ${result.total} Ergebniszeilen erfüllen die Bedingung. Keine Daten gespeichert.`;
-                output.textContent = JSON.stringify(result.samples, null, 2);
+
+                // Anzahl der Treffer anzeigen
+
+                status.textContent =
+                    `${rows.length} von ${combined.length} ` +
+                    'Ergebniszeilen erfüllen die Bedingung. ' +
+                    'Keine Daten gespeichert.';
+
+                // Bis zu fünf Beispiele anzeigen
+
+                output.textContent = JSON.stringify(
+                    rows.slice(0, 5),
+                    null,
+                    2
+                );
+
                 output.hidden = false;
+
                 return;
             }
-            const url = buildFilterQuery(table, chosen, op, raw, type);
-            status.textContent = 'SmartData filtert die Datensätze ...';
+
+            // Bestehende Funktion für eine einzelne Quelle
+
+            const url = buildFilterQuery(
+                table,
+                chosen,
+                op,
+                raw,
+                type
+            );
+
+            status.textContent =
+                'SmartData filtert die Datensätze ...';
+
             const response = await fetch(url, {
-                headers: {Accept: 'application/json'}, credentials: 'same-origin',
-                cache: 'no-store', signal: controller.signal
+
+                headers: {
+                    Accept: 'application/json'
+                },
+
+                credentials: 'same-origin',
+
+                cache: 'no-store',
+
+                signal: controller.signal
             });
-            if (!response.ok) throw new Error(`SmartData HTTP ${response.status}`);
-            const data = await response.json();
-            if (!Array.isArray(data.records)) throw new Error('Antwort enthält keine Datensätze.');
-            if (!checkNumericRecords(data.records, chosen, op, raw, type)) {
-                throw new Error('Die API-Antwort enthält Werte außerhalb der Filterbedingung.');
+
+            if (!response.ok) {
+                throw new Error(
+                    `SmartData HTTP ${response.status}`
+                );
             }
-            if (!stillCurrent()) return;
-            status.textContent = `${data.records.length} zurückgegebene Datensätze; `
-                + 'alle erfüllen die Bedingung. Keine Daten gespeichert.';
-            output.textContent = JSON.stringify(data.records.slice(0, 5).map(row => {
-                const sample = {};
-                for (const key of new Set(['id', 'ts', chosen])) {
-                    if (Object.hasOwn(row, key)) {
-                        Object.defineProperty(sample, key, {value: row[key], enumerable: true});
+
+            const data = await response.json();
+
+            if (!Array.isArray(data.records)) {
+                throw new Error(
+                    'Antwort enthält keine Datensätze.'
+                );
+            }
+
+            if (
+                !checkNumericRecords(
+                    data.records,
+                    chosen,
+                    op,
+                    raw,
+                    type
+                )
+            ) {
+                throw new Error(
+                    'Die API-Antwort enthält Werte außerhalb der Filterbedingung.'
+                );
+            }
+
+            if (!stillCurrent()) {
+                return;
+            }
+
+            status.textContent =
+                `${data.records.length} zurückgegebene Datensätze. ` +
+                'Alle erfüllen die Bedingung. ' +
+                'Keine Daten gespeichert.';
+
+            output.textContent = JSON.stringify(
+
+                data.records.slice(0, 5).map(row => {
+
+                    const sample = {};
+
+                    for (
+                        const key of new Set([
+                            'id',
+                            'ts',
+                            chosen
+                        ])
+                    ) {
+
+                        if (Object.hasOwn(row, key)) {
+
+                            Object.defineProperty(
+                                sample,
+                                key,
+                                {
+                                    value: row[key],
+                                    enumerable: true
+                                }
+                            );
+                        }
                     }
-                }
-                return sample;
-            }), null, 2);
+
+                    return sample;
+
+                }),
+
+                null,
+                2
+            );
+
             output.hidden = false;
+
         } catch (error) {
-            if (stillCurrent()) status.textContent = `Vorschau fehlgeschlagen: ${error.message}`;
-        } finally {
+
             if (stillCurrent()) {
+
+                status.textContent =
+                    `Vorschau fehlgeschlagen: ${error.message}`;
+            }
+
+        } finally {
+
+            if (stillCurrent()) {
+
                 pending = null;
+
                 button.disabled = false;
             }
         }
     });
 
+    // Filterfelder laden
+
     column.disabled = true;
+
     column.dataset.ready = 'false';
+
     if (!table) {
-        help.textContent = 'Bitte zuerst eine Quelle übernehmen.';
+
+        help.textContent =
+            'Bitte zuerst eine Quelle übernehmen.';
+
         return;
     }
+
+    // Tabellenstruktur aus SmartData laden
+
     async function schema(source) {
-        const response = await fetch(apiUrl(CONFIG.endpoints.collection, source), {
-            headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store'
-        });
-        if (!response.ok) throw new Error(`SmartData HTTP ${response.status}`);
-        const data = await response.json();
-        if (!Array.isArray(data.attributes)) throw new Error('Spaltendefinition fehlt.');
-        return new Map(data.attributes.filter(item => typeof item?.name === 'string' && item.name)
-            .map(item => [item.name, String(item.type || 'unbekannt')]));
-    }
-    try {
-        const sources = config ? [config.source_a, config.source_b] : [table];
-        const schemas = await Promise.all(sources.map(schema));
-        if (!current()) return;
-        if (config) {
-            const types = [schemas[0].get(config.timestamp_column_a), schemas[1].get(config.timestamp_column_b)];
-            if (!types.every(t => /timestamp|datetime/i.test(t))) throw new Error('Zeitspalten prüfen.');
-            const zoned = t => /timestamptz|with time zone/i.test(t);
-            if (zoned(types[0]) !== zoned(types[1])) throw new Error('Zeitzonen der Zeitspalten prüfen.');
-        }
-        column.replaceChildren(new Option('Keine Filterbedingung', ''));
-        schemas.forEach((columns, index) => {
-            const side = index ? 'source_b' : 'source_a';
-            for (const [name, type] of [...columns].sort((a, b) => a[0].localeCompare(b[0]))) {
-                if (config && !numericType.test(type)) continue;
-                const key = config ? side + '.' + name : name;
-                fields.set(key, {side, name});
-                attributes.set(key, type);
-                const prefix = config ? (index ? 'B · ' : 'A · ') : '';
-                column.add(new Option(prefix + name + ' (' + type + ')', key));
+
+        const response = await fetch(
+            apiUrl(CONFIG.endpoints.collection, source),
+            {
+                headers: {
+                    Accept: 'application/json'
+                },
+
+                credentials: 'same-origin',
+
+                cache: 'no-store'
             }
-        });
-        let saved = savedFilter.column || '';
-        // Filters created before consolidation refer to source A.
-        if (config && saved && !attributes.has(saved) && attributes.has('source_a.' + saved)) {
-            saved = 'source_a.' + saved;
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                `SmartData HTTP ${response.status}`
+            );
         }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data.attributes)) {
+            throw new Error('Spaltendefinition fehlt.');
+        }
+
+        return new Map(
+            data.attributes
+
+                .filter(item =>
+                    typeof item?.name === 'string' &&
+                    item.name
+                )
+
+                .map(item => [
+                    item.name,
+                    String(item.type || 'unbekannt')
+                ])
+        );
+    }
+
+    try {
+
+        const schemas = config ? [] : [await schema(table)];
+
+        if (!current()) return;
+
+        column.replaceChildren(
+            new Option('Keine Filterbedingung', '')
+        );
+
+        if (config) {
+            const savedRows = previewRows(pipeline, config);
+
+            for (const row of savedRows) {
+                combined.push(row);
+            }
+
+            for (const row of combined) {
+
+                collectNumbers(row, [], fields);
+            }
+
+            // NEU: Dropdown dynamisch mit JSON-Feldern füllen
+
+            for (const name of [...fields.keys()].sort()) {
+
+                attributes.set(name, 'numeric');
+
+                column.add(
+                    new Option(name, name)
+                );
+            }
+
+        } else {
+
+            // Normale Filterung ohne Konsolidierung
+
+            for (
+                const [name, type] of [...schemas[0]]
+                    .sort((a, b) =>
+                        a[0].localeCompare(b[0])
+                    )
+            ) {
+
+                attributes.set(name, type);
+
+                column.add(
+                    new Option(
+                        name + ' (' + type + ')',
+                        name
+                    )
+                );
+            }
+        }
+
+        // Gespeicherte Filter wiederherstellen
+
+        let saved = savedFilter.column || '';
+
+        if (config && saved && !fields.has(saved)) {
+
+            const alias = saved.replace(
+                /^source_([ab])\./,
+                '$1_'
+            );
+
+            const candidates = alias !== saved
+                ? [alias]
+                : ['source_a.' + saved, 'a_' + saved];
+
+            saved = candidates.find(
+                name => fields.has(name)
+            ) || saved;
+        }
+
         if (saved && !attributes.has(saved)) {
-            const missing = new Option(saved + ' (nicht vorhanden)', saved);
+
+            const missing = new Option(
+                saved + ' (nicht vorhanden)',
+                saved
+            );
+
             missing.dataset.missing = 'true';
+
             column.add(missing);
         }
+
         column.value = saved;
+
         column.disabled = false;
+
         column.dataset.ready = 'true';
-        help.textContent = config ? `A: ${sources[0]} · B: ${sources[1]}. Nur numerische Spalten.` : `Echte Spalten aus ${table}.`;
+
+        // Information für den Benutzer
+
+        help.textContent = config
+
+            ? (
+                fields.size
+
+                    ? 'Numerische Felder aus ' +
+                      combined.length +
+                      ' konsolidierten Zeilen.'
+
+                    : 'Keine numerischen Felder im Ergebnis.'
+            )
+
+            : `Echte Spalten aus ${table}.`;
+
         resetPreview();
+
     } catch (error) {
-        if (current()) help.textContent = `Spalten konnten nicht geladen werden: ${error.message}`;
+
+        if (current()) {
+
+            help.textContent =
+                `Spalten konnten nicht geladen werden: ${error.message}`;
+        }
     }
 }

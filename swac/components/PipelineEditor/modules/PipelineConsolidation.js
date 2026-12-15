@@ -104,15 +104,42 @@ export async function fetchRows(table, signal) {
     return data.records;
 }
 
+const previews = new WeakMap();
+
+function signature(config) {
+    return JSON.stringify([
+        config.source_a,
+        config.source_b,
+        config.timestamp_column_a,
+        config.timestamp_column_b,
+        config.matching_mode,
+        config.tolerance_seconds
+    ]);
+}
+
+export function previewRows(pipeline, config) {
+    const saved = previews.get(pipeline);
+
+    if (!saved || saved.key !== signature(config)) {
+        throw new Error(
+            'Bitte zuerst die Konsolidierung testen und übernehmen.'
+        );
+    }
+
+    return saved.rows;
+}
+
 export function setupConsolidationPreview(editor) {
+    const pipeline = editor.pipeline;
     const button = editor.$('consolidationPreviewButton');
     const status = editor.$('consolidationPreviewStatus');
     const output = editor.$('consolidationPreviewOutput');
     const form = editor.$('detailsForm');
     if (![button, status, output, form].every(Boolean)) return;
     let revision = 0, pending = null;
-    const current = () => editor.$('consolidationPreviewButton') === button;
+    const current = () => editor.pipeline === pipeline && editor.$('consolidationPreviewButton') === button;
     const reset = () => {
+        previews.delete(pipeline);
         revision++;
         pending?.abort();
         pending = null;
@@ -143,7 +170,21 @@ export function setupConsolidationPreview(editor) {
             status.textContent = 'Lade beide Quellen aus SmartData ...';
             const [a, b] = await Promise.all([fetchRows(config.source_a, pending.signal), fetchRows(config.source_b, pending.signal)]);
             if (!stillCurrent()) return;
-            const result = consolidateRows(a, b, config);
+            const rows = [];
+
+            const result = consolidateRows(a, b, config, row => {
+                rows.push(row);
+                return true;
+            });
+
+            if (rows.length !== result.total) {
+                throw new Error('Konsolidierung unvollstaendig.');
+            }
+
+            previews.set(pipeline, {
+                key: signature(config),
+                rows: rows
+            });
             status.textContent = `A: ${a.length}, B: ${b.length} geladene Datensätze. `
                 + `${result.matched} passende A-Zeilen, ${result.unmatchedA} ohne Partner, ${result.unmatchedB} ungenutzte B-Zeilen. `
                 + `${result.total} Ergebniszeilen (aus den geladenen Daten). Keine Daten gespeichert.`;
