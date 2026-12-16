@@ -14,6 +14,7 @@ import * as treeManager from './modules/PipelineTreeManager.js';
 import * as rendererFlow from './modules/PipelineFlowRenderer.js';
 import * as dataSources from './modules/PipelineDataSources.js';
 import { setupFilterPanel, validateFilterSelection } from './modules/PipelineFilter.js';
+import { setupTargetPicker } from './modules/PipelineResultExport.js';
 import { setupConsolidationPreview } from './modules/PipelineConsolidation.js';
 import * as layout from './modules/PipelineLayout.js';
 import * as visualModel from './modules/PipelineVisualModel.js';
@@ -378,7 +379,15 @@ export default class PipelineEditor extends View {
             }
 
             if (this.currentStep === 'target') {
-                const targetField = this.$('fieldTarget');
+               const targetField = this.$('targetPicker');
+
+                    if (targetField?.disabled) {
+                        this.showMessage?.(
+                            'Bitte zuerst die Tabelle erstellen oder das Textfeld leeren.'
+                        );
+                        return;
+                    }
+
                 const formatField = this.$('fieldTargetFormat');
                 const writeModeField = this.$('fieldTargetWriteMode');
                 const timestampField = this.$('fieldTargetTimestamp');
@@ -653,8 +662,7 @@ export default class PipelineEditor extends View {
                 includeTimestamp: true
             };
 
-            const targetField = this.$('fieldTarget');
-            if (targetField) targetField.value = p.target || '';
+            setupTargetPicker(this);
 
             const formatField = this.$('fieldTargetFormat');
             if (formatField) formatField.value = targetConfig.format || 'table';

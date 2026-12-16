@@ -40,6 +40,15 @@ export function setupStoredPipelineBrowser() {
 
     editor.$('storedPipelineSelect')?.addEventListener('change', () => {
         const select = editor.$('storedPipelineSelect');
+        updateVisualLoadButton(select);
+        const preview = editor.$('storedPipelineJson');
+        const details = editor.$('storedPipelineJsonDetails');
+
+        if (preview) {
+            preview.textContent = 'Klicken Sie auf „Pipeline-JSON anzeigen“, um die Definition zu laden.';
+        }
+        if (details) details.open = false;
+
         if (!select?.value) return;
         void loadSelectedPipelineAutomatically();
     });
@@ -109,7 +118,11 @@ export async function refreshStoredPipelines(selectValue = null) {
         if ([...select.options].some(option => option.value === previous)) {
             select.value = previous;
         }
-        status.textContent = `${select.options.length - 1} Pipeline(s) geladen.`;
+        const count = select.options.length - 1;
+        status.textContent = count === 1
+            ? '1 Pipeline geladen.'
+            : `${count} Pipelines geladen.`;
+        updateVisualLoadButton(select);
     } catch (error) {
         status.textContent = `SmartData-Laden fehlgeschlagen: ${error.message}`;
     } finally {
@@ -243,4 +256,12 @@ async function loadSelectedPipelineAutomatically() {
     } catch (error) {
         if (status) status.textContent = `Laden fehlgeschlagen: ${error.message}`;
     }
+}
+function updateVisualLoadButton(select) {
+    const button = editor.$('storedPipelinesLoadVisual');
+    if (!button) return;
+
+    const option = select?.selectedOptions?.[0];
+    button.hidden = !select?.value || Boolean(option?.dataset?.draftId);
+    button.style.display = button.hidden ? 'none' : '';
 }

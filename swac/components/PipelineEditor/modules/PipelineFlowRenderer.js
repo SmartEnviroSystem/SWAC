@@ -25,17 +25,17 @@ export function renderFlow() {
     const filterState = filter.filter || {column: '', operator: 'gt', value: '', enabled: false};
     const filterCount = 1 + (p.extraFilters || []).length;
     editor.$('filterPreview').textContent = filterState.enabled
-        ? `${filterCount} Filter · ${filter.period} · ${filterState.column} ${filterState.operator} ${filterState.value}`
+        ? `${filterCount} Filter · ${filter.period} · ${filterState.column} ${displayOperator(filterState.operator)} ${filterState.value}`
         : `${filterCount} Filter · Zeitraum: ${filter.period || ''}`;
 
     const cons = p.consolidation || {};
     editor.$('consolidationPreview').textContent = cons.configured
-        ? `${cons.source_a} + ${cons.source_b} · ${cons.matching_mode}`
+        ? `${cons.source_a} + ${cons.source_b} · ${displayMode(cons.matching_mode)}`
         : 'Noch nicht konfiguriert';
 
     const activeScript = editor.getActiveScriptStep() || {};
     const scriptCount = 1 + (p.extraScripts || []).length;
-    editor.$('scriptPreview').textContent = `${scriptCount} Schritt(e) · ${activeScript.script || 'Bitte auswählen'}`;
+    editor.$('scriptPreview').textContent = `${scriptCount} ${scriptCount === 1 ? "Schritt" : "Schritte"} · ${activeScript.script || 'Bitte auswählen'}`;
 
     const targetConfig = p.targetConfig || {format: 'table', writeMode: 'replace'};
     editor.$('targetPreview').textContent = p.target
@@ -211,7 +211,7 @@ export function renderVisualTree() {
             arrow(center(rightX), baseY + nodeHeight, center(centralX), consY);
         }
         node(tree, centralX, consY, 'consolidation', 0, 'Konsolidierung',
-            con.configured ? `${con.matching_mode} · ${con.tolerance_seconds}s` : 'Noch nicht konfiguriert');
+            con.configured ? `${displayMode(con.matching_mode)} · ${con.tolerance_seconds} ${Number(con.tolerance_seconds) === 1 ? "Sekunde" : "Sekunden"}` : 'Noch nicht konfiguriert');
 
         let priorY = consY;
         let position = 2;
@@ -219,7 +219,7 @@ export function renderVisualTree() {
             const y = baseY + interval * position++;
             arrow(center(centralX), priorY + nodeHeight, center(centralX), y);
             const detail = item.filter?.enabled
-                ? `${item.period} · ${item.filter.column} ${item.filter.operator} ${item.filter.value}`
+                ? `${item.period} · ${item.filter.column} ${displayOperator(item.filter.operator)} ${item.filter.value}`
                 : `Zeitraum: ${item.period || CONFIG.defaults.period}`;
             node(tree, centralX, y, 'filter', i, `Filter ${i + 1}`, detail);
             priorY = y;
@@ -253,4 +253,21 @@ export function renderVisualTree() {
     }
 
     vm.layer.batchDraw();
+}
+function displayMode(mode) {
+    return ({
+        intersection: 'Schnittmenge',
+        union: 'Vereinigungsmenge'
+    })[mode] ?? mode;
+}
+
+function displayOperator(op) {
+    return ({
+        gt: '>',
+        gte: '≥',
+        lt: '<',
+        lte: '≤',
+        eq: '=',
+        neq: '≠'
+    })[op] ?? op;
 }

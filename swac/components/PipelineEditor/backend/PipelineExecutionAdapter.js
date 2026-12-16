@@ -60,10 +60,14 @@ export async function getPipelineStates(storage = CONFIG.storage, fetchImpl = fe
 
 export async function loadPipelineActions(fetchImpl = fetch) {
     const data = await callJobExecution(CONFIG.endpoints.jobActions, {}, 'GET', fetchImpl);
-    if (!data || !Array.isArray(data.actions)) {
+    const actions = Array.isArray(data?.actions)
+        ? data.actions
+        : data?.list;
+
+    if (!Array.isArray(actions)) {
         throw new Error('Invalid pipeline action catalog.');
     }
-    return data.actions;
+    return actions;
 }
 
 export function findPipelineAction(actions, name) {

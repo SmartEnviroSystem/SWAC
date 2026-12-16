@@ -94,8 +94,8 @@ export function setEditorExpanded(expanded) {
 
     if (editor.expandLabel) {
         editor.expandLabel.textContent = expanded
-            ? '⛶ Verkleinern'
-            : '⛶ Vergrößern';
+            ? '⛶ Ansicht verkleinern'
+            : '⛶ Ansicht vergrößern';
     }
 
     // VisualModel nach Größenänderung neu zeichnen.

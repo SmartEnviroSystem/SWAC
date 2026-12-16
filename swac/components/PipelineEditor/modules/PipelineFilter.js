@@ -1,3 +1,5 @@
+import { destination, exportRows } from './PipelineResultExport.js';
+
 import { CONFIG, url as apiUrl } from '../config/PipelineConfig.js';
 
 import { previewRows } from './PipelineConsolidation.js';
@@ -212,7 +214,142 @@ export async function setupFilterPanel(
 
     // Vorschau zurücksetzen
 
+    // Export der gefilterten Konsolidierungsergebnisse
+
+    const exportPanel = editor.$('filterExportPanel');
+    const exportButton = editor.$('filterExportButton');
+    const exportStatus = editor.$('filterExportStatus');
+
+    let exportSnapshot = null;
+    let exporting = false;
+
+    function clearFilterExport() {
+        exportSnapshot = null;
+
+        if (exportPanel) exportPanel.hidden = true;
+        if (exportStatus) exportStatus.textContent = '';
+        if (exportButton) exportButton.disabled = true;
+    }
+
+    function prepareFilterExport(rows, chosen, op, raw) {
+
+        clearFilterExport();
+
+        if (!exportPanel || !exportButton || !exportStatus ||
+            !config || !rows.length || !current()) {
+            return;
+        }
+
+        const target = destination(
+            editor.availableTables,
+            pipeline
+        );
+
+        if (!target) {
+            return;
+        }
+
+        exportSnapshot = {
+            rows: structuredClone(rows),
+            config: structuredClone(config),
+            rule: `${chosen} ${op} ${raw}`,
+            batch: crypto.randomUUID(),
+            target,
+            source: pipeline.source,
+            consolidation: structuredClone(config),
+            targetConfig: { ...pipeline.targetConfig },
+            tables: editor.availableTables,
+            revision,
+            sourceKey: key()
+        };
+
+        exportPanel.hidden = false;
+        exportButton.disabled = exporting;
+        exportButton.textContent = 'Filterergebnisse speichern';
+
+        exportStatus.hidden = false;
+        exportStatus.textContent =
+            `${rows.length} Treffer bereit für ${target}.`;
+    }
+
+    if (exportButton) {
+
+        exportButton.onclick = async () => {
+
+            const snapshot = exportSnapshot;
+
+            if (!snapshot || exporting) return;
+
+            const valid = () =>
+                current() &&
+                exportSnapshot === snapshot &&
+                revision === snapshot.revision &&
+                key() === snapshot.sourceKey &&
+                destination(
+                    editor.availableTables,
+                    pipeline
+                ) === snapshot.target;
+
+            if (!valid()) {
+                clearFilterExport();
+                status.textContent =
+                    'Konfiguration geändert. Filter erneut testen.';
+                return;
+            }
+
+            exporting = true;
+            exportButton.disabled = true;
+
+            exportStatus.textContent =
+                'Zieltabelle wird geprüft ...';
+
+            try {
+
+                const saved = await exportRows(
+                    snapshot,
+                    count => valid() && window.confirm(
+                        `${count} Filterergebnisse in ` +
+                        `${snapshot.target} speichern?\n\n` +
+                        'Die Datensätze werden angehängt.'
+                    )
+                );
+
+                if (exportSnapshot !== snapshot) return;
+
+                if (saved) {
+                    exportStatus.textContent =
+                        `${snapshot.rows.length} Ergebnisse gespeichert. ` +
+                        `Batch: ${snapshot.batch}`;
+
+                    exportSnapshot = null;
+                } else {
+                    exportStatus.textContent =
+                        'Speichern abgebrochen.';
+                }
+
+            } catch (error) {
+
+                if (exportSnapshot === snapshot) {
+                    exportStatus.textContent =
+                        error.message || 'Fehler beim Speichern.';
+
+                    if (error.message?.includes('Speicherung unklar')) {
+                        exportSnapshot = null;
+                    }
+                }
+
+            } finally {
+
+                exporting = false;
+                exportButton.disabled = !exportSnapshot;
+            }
+        };
+    }
+
+    clearFilterExport();
+
     function resetPreview() {
+        clearFilterExport();
 
         revision++;
 
@@ -343,6 +480,8 @@ export async function setupFilterPanel(
                         threshold
                     );
                 });
+
+                prepareFilterExport(rows, chosen, op, raw);
 
                 // Anzahl der Treffer anzeigen
 
