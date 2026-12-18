@@ -1,3 +1,4 @@
+import { showText, t } from './PipelineI18n.js';
 import { CONFIG, url } from '../config/PipelineConfig.js';
 
 // Spalten der Ergebnistabelle
@@ -49,19 +50,19 @@ export async function createResultTable(
         !targetNames([name], pipeline).includes(name)
     ) {
         throw new Error(
-            'Bitte einen gültigen Tabellennamen eingeben. ' +
-            'Nur Kleinbuchstaben, Zahlen und Unterstriche.'
+            t('ui_enter_a_valid_table_name') +
+            t('ui_use_lowercase_letters_numbers_and_underscores')
         );
     }
 
     // Prüfen, ob die Tabelle bereits existiert
 
     if (!Array.isArray(tables)) {
-        throw new Error('Tabellenliste nicht verfügbar.');
+        throw new Error(t('ui_table_list_unavailable'));
     }
 
     if (tables.some(t => String(t).toLowerCase() === name)) {
-        throw new Error('Diese Tabelle existiert bereits.');
+        throw new Error(t('ui_this_table_already_exists'));
     }
 
     // Bestätigung durch den Benutzer
@@ -118,18 +119,18 @@ export async function createResultTable(
     // Antwort überprüfen
 
     if ([304, 409].includes(result.status)) {
-        throw new Error('Tabelle existiert bereits.');
+        throw new Error(t('ui_table_already_exists'));
     }
 
     if ([401, 403].includes(result.status)) {
         throw new Error(
-            'Keine Berechtigung zum Erstellen der Tabelle.'
+            t('ui_permission_denied_when_creating_the_table')
         );
     }
 
     if (result.status !== 201) {
         throw new Error(
-            'Erstellung nicht bestätigt. Bitte in DBeaver prüfen.'
+            t('ui_creation_unconfirmed_check_dbeaver_before_retrying')
         );
     }
 
@@ -210,14 +211,12 @@ export function setupTargetPicker(editor) {
                 editor.pipeline,
 
                 value => window.confirm(
-                    'Neue Tabelle smartmonitoring.' +
-                    value +
-                    ' erstellen?'
+                    t('create_prompt', value)
                 )
             );
 
             if (!created) {
-                status.textContent = 'Abgebrochen.';
+                showText(status, 'ui_cancelled');
                 return;
             }
 
@@ -254,16 +253,13 @@ export function setupTargetPicker(editor) {
                 })
             );
 
-            status.textContent =
-                'Tabelle erfolgreich erstellt. ' +
-                'Jetzt Änderungen übernehmen und ' +
-                'die Treffer im Filter speichern.';
+            showText(status, 'table_created');
 
         } catch (error) {
 
             status.textContent =
                 error.message +
-                ' Bitte vor einem erneuten Versuch in DBeaver prüfen.';
+                t('ui_check_dbeaver_before_retrying');
 
         } finally {
 
@@ -311,7 +307,7 @@ export async function exportRows(
         !target ||
         destination(snapshot.tables, snapshot) !== target
     ) {
-        throw new Error('Ziel oder Schreibmodus prüfen.');
+        throw new Error(t('ui_check_the_target_and_write_mode'));
     }
 
     // Originaldaten schützen
@@ -324,11 +320,11 @@ export async function exportRows(
                 name.toLowerCase() === target.toLowerCase()
         )
     ) {
-        throw new Error('Quelle oder Speicher prüfen.');
+        throw new Error(t('ui_check_the_sources_and_storage'));
     }
 
     if (!rows.length || rows.length > 20000) {
-        throw new Error('Ungültige Zeilenzahl.');
+        throw new Error(t('ui_invalid_row_count'));
     }
 
     // Daten für PostgreSQL vorbereiten
@@ -354,7 +350,7 @@ export async function exportRows(
 
     if (new Blob([body]).size > 5000000) {
         throw new Error(
-            'Export über 5 MB. Filter eingrenzen.'
+            t('ui_export_exceeds_mb_narrow_the_filter')
         );
     }
 
@@ -372,7 +368,7 @@ export async function exportRows(
     );
 
     if (!schema.ok) {
-        throw new Error('Zieltabelle nicht verfügbar.');
+        throw new Error(t('ui_target_table_unavailable'));
     }
 
     const { attributes } = await schema.json();
@@ -396,7 +392,7 @@ export async function exportRows(
         )
     ) {
         throw new Error(
-            'Zieltabelle passt nicht zum Exportformat.'
+            t('ui_the_target_table_does_not_match')
         );
     }
 
@@ -407,7 +403,7 @@ export async function exportRows(
     }
 
     const uncertain =
-        'Speicherung unklar. In DBeaver prüfen. Batch ' + batch;
+        t('ui_save_outcome_unknown_check_dbeaver_batch') + batch;
 
     try {
 
@@ -452,6 +448,6 @@ export async function exportRows(
 
     } catch {
 
-        throw new Error(uncertain);
+        throw Object.assign(new Error(uncertain), { code: 'EXPORT_UNCERTAIN' });
     }
 }

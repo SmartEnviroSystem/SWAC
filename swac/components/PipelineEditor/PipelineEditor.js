@@ -1,3 +1,4 @@
+import { showText, t, bindLabel, watchLanguage, translatePanel } from './modules/PipelineI18n.js';
 import View from '../../View.js';
 import {
     getPipelineStates,
@@ -130,6 +131,7 @@ export default class PipelineEditor extends View {
 
         this.initializeVariables();
         this.initializeUI();
+        watchLanguage(this);
         await this.loadData();
         this.setupStoredPipelineBrowser();
         this.setupVisualPersistence();
@@ -289,7 +291,7 @@ export default class PipelineEditor extends View {
                 const operator = opField ? opField.value : 'gt';
 
                 if ((column && !value) || (!column && value)) {
-                    this.showMessage?.('Für einen Filter bitte sowohl Spaltenname als auch Vergleichswert eingeben.');
+                    this.showMessage?.(t('ui_enter_both_a_column_name_and'));
                     return;
                 }
 
@@ -330,12 +332,12 @@ export default class PipelineEditor extends View {
                 if (jsonEl) jsonEl.textContent = JSON.stringify(config, null, 2);
 
                 const hintEl = this.$('conPreviewHint');
-                if (hintEl) hintEl.textContent = 'Konfiguration übernommen (nur im Browser).';
+                if (hintEl) showText(hintEl, 'preview_applied_browser');
 
                 this.renderFlow?.();
 
                 this.showMessage?.(
-                    'Konsolidierung getestet und im Browser übernommen.'
+                    t('msg_con_success')
                 );
 
                 return;
@@ -349,7 +351,7 @@ export default class PipelineEditor extends View {
                     const job = typeof this.findJob === 'function' ? this.findJob(jobName) : null;
 
                     if (!job) {
-                        this.showMessage?.('Bitte zuerst einen vorhandenen Job auswählen.');
+                        this.showMessage?.(t('msg_select_job_first'));
                         return;
                     }
 
@@ -362,7 +364,7 @@ export default class PipelineEditor extends View {
                     this.renderFlow?.();
 
                     this.showMessage?.(
-                        `Job „${job.name}“ ausgewählt. Eine Job-Ausführung oder Speicherung findet noch nicht statt.`
+                        t('selected_job', job.name)
                     );
 
                     return;
@@ -383,7 +385,7 @@ export default class PipelineEditor extends View {
 
                     if (targetField?.disabled) {
                         this.showMessage?.(
-                            'Bitte zuerst die Tabelle erstellen oder das Textfeld leeren.'
+                            t('ui_create_the_table_first_or_clear')
                         );
                         return;
                     }
@@ -394,7 +396,7 @@ export default class PipelineEditor extends View {
 
                 const target = targetField ? targetField.value.trim() : '';
                 if (!CONFIG.patterns.tableName.test(target)) {
-                    this.showMessage?.('Bitte einen gültigen Tabellennamen eingeben (Buchstaben, Zahlen und Unterstriche).');
+                    this.showMessage?.(t('ui_enter_a_valid_table_name_using'));
                     return;
                 }
 
@@ -407,7 +409,7 @@ export default class PipelineEditor extends View {
             }
 
             this.renderFlow?.();
-            this.showMessage?.('Einstellungen übernommen.');
+            this.showMessage?.(t('msg_settings_applied'));
         });
 
         // Erstellen eines neuen PipelineBaums
@@ -438,7 +440,7 @@ export default class PipelineEditor extends View {
         };
         this.openBackendRecordEditor(record);
         const status = this.$('storedPipelineStatus');
-        if (status) status.textContent = 'Neue Backend-Pipeline für datajobs_pipelines & datajobs_edges erstellt (noch nicht gespeichert).';
+        if (status) showText(status, 'ui_new_backend_pipeline_prepared_it_has');
     }
     async loadData() {
         await this.loadAvailableTables();
@@ -484,7 +486,7 @@ export default class PipelineEditor extends View {
         if (type === 'filter') {
             p.extraFilters ||= [];
             if (p.extraFilters.length >= CONFIG.limits.maxFilters - 1) {
-                return this.showMessage(`Maximal ${CONFIG.limits.maxFilters} Filter erlaubt.`);
+                return this.showMessage(t('max_filters', CONFIG.limits.maxFilters));
             }
             p.extraFilters.push({
                     period: CONFIG.defaults.period,
@@ -494,7 +496,7 @@ export default class PipelineEditor extends View {
         } else {
             p.extraScripts ||= [];
             if (p.extraScripts.length >= CONFIG.limits.maxScripts - 1) {
-                return this.showMessage(`Maximal ${CONFIG.limits.maxScripts} Skript-/Job-Schritte erlaubt.`);
+                return this.showMessage(t('max_scripts', CONFIG.limits.maxScripts));
             }
             p.extraScripts.push({
                 script: '',
@@ -505,13 +507,13 @@ export default class PipelineEditor extends View {
             });
             this.selectStep('script', p.extraScripts.length);
         }
-        this.showMessage('Neuer Schritt angelegt. Bitte konfigurieren und übernehmen.');
+        this.showMessage(t('ui_new_step_added_configure_and_apply'));
     }
 
     deleteRepeatedStep(type) {
         const field = type === 'filter' ? 'extraFilters' : 'extraScripts';
         const index = type === 'filter' ? this.currentFilterIndex : this.currentScriptIndex;
-        if (!index) return this.showMessage('Der erste Schritt bleibt erhalten.');
+        if (!index) return this.showMessage(t('ui_keep_the_first_step'));
         this.pipeline[field].splice(index - 1, 1);
         this.selectStep(type, Math.max(0, index - 1));
     }
@@ -547,25 +549,26 @@ export default class PipelineEditor extends View {
         const wrapper = document.createElement('div');
         wrapper.className = 'pm-repeat-controls';
         const title = document.createElement('label');
-        title.textContent = `${isFilter ? 'Filter' : 'Skript / Job'} auswählen (${count})`;
+        showText(title, isFilter ? 'step_filter' : 'step_script', count);
         const select = document.createElement('select');
-        select.setAttribute('aria-label', `${type} Schritt auswählen`);
-        for (let i = 0; i < count; i++) select.add(new Option(`${isFilter ? 'Filter' : 'Skript / Job'} ${i + 1}`, String(i)));
+        select.setAttribute('aria-label', t('choose_step'));
+        for (let i = 0; i < count; i++) select.add(new Option(`${isFilter ? 'Filter' : t('node_script')} ${i + 1}`, String(i)));
         select.value = String(Math.min(current, count - 1));
         select.addEventListener('change', () => this.selectStep(type, Number(select.value)));
         wrapper.append(title, select);
         const toolbar = document.createElement('div');
         toolbar.className = 'pm-repeat-actions';
         for (const [text, action, disabled] of [
-            [`+ ${isFilter ? 'Filter' : 'Skript / Job'}`, () => this.addRepeatedStep(type), false],
+            [`+ ${isFilter ? 'Filter' : t('node_script')}`, () => this.addRepeatedStep(type), false],
             ['↑', () => this.moveRepeatedStep(type, -1), current === 0],
             ['↓', () => this.moveRepeatedStep(type, 1), current >= count - 1],
-            ['Entfernen', () => this.deleteRepeatedStep(type), current === 0]
+            [t('ui_remove'), () => this.deleteRepeatedStep(type), current === 0]
         ]) {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'pm-repeat-btn';
             button.textContent = text;
+            if (text === t('ui_remove')) bindLabel(button, 'ui_remove');
             button.disabled = disabled;
             button.addEventListener('click', action);
             toolbar.appendChild(button);
@@ -573,7 +576,7 @@ export default class PipelineEditor extends View {
         wrapper.appendChild(toolbar);
         const note = document.createElement('small');
         note.className = 'pm-field-help';
-        note.textContent = 'Änderungen am aktuellen Schritt zuerst mit „Änderungen übernehmen“ bestätigen.';
+        showText(note, 'ui_apply_changes_to_this_step_before');
         wrapper.appendChild(note);
         form.prepend(wrapper);
     }
@@ -581,9 +584,9 @@ export default class PipelineEditor extends View {
     async sendPipelineConfiguration() {
         if (this.backendSubmitting) return;
         const endpoint = this.$('pipelineBackendEndpoint')?.value?.trim() || '';
-        if (!endpoint) return this.showMessage('Bitte zuerst einen Backend-Testendpunkt angeben.');
+        if (!endpoint) return this.showMessage(t('ui_configure_a_backend_test_endpoint_first'));
         const tree = (this.pipelineTrees || []).find(t => t.id === this.activeTreeId);
-        if (!tree) return this.showMessage('Keine Pipeline ausgewählt.');
+        if (!tree) return this.showMessage(t('ui_no_pipeline_selected'));
         const payload = createPipelineDraft(tree);
         const button = this.$('savePipeline');
         this.backendSubmitting = true;
@@ -591,7 +594,7 @@ export default class PipelineEditor extends View {
         try {
             const response = await postPipelineDraft(endpoint, payload);
             const hint = response?.message || 'Backend hat die Konfiguration empfangen.';
-            this.showMessage(`Backend-Antwort: ${hint} (keine Pipeline ausgeführt).`);
+            this.showMessage(t('backend_reply', hint));
         } catch (error) {
             this.showMessage(`Backend-Test fehlgeschlagen: ${error.message}`);
         } finally {
@@ -617,9 +620,10 @@ export default class PipelineEditor extends View {
 
         detailsForm.innerHTML =
             formHtml +
-            '<button id="submitSettings" type="submit" class="pm-btn pm-btn-primary">Änderungen übernehmen</button>';
+            '<button id="submitSettings" swac_lang="PipelineEditor.btn_submit" type="submit" class="pm-btn pm-btn-primary">Änderungen übernehmen</button>';
         if (step === 'filter' || step === 'script') this.setupRepeatedControls(step);
 
+        translatePanel(detailsForm);
         const p = this.pipeline || {};
 
         if (step === 'source') {
@@ -644,7 +648,7 @@ export default class PipelineEditor extends View {
         if (step === 'consolidation') {
             const submitBtn = this.$('submitSettings');
             if (submitBtn) {
-                submitBtn.textContent = 'Konsolidierung testen und übernehmen';
+                bindLabel(submitBtn, 'btn_submit_con');
             }
 
             this.setupConsolidationPanel?.();
@@ -726,15 +730,15 @@ export default class PipelineEditor extends View {
         const cols = this.consolidationColumns || {};
 
         if (!config?.source_a || !config?.source_b) {
-            return 'Bitte zwei Tabellen auswählen.';
+            return t('val_err_two_tables');
         }
 
         if (config.source_a === config.source_b) {
-            return 'Bitte zwei unterschiedliche Tabellen auswählen.';
+            return t('val_err_diff_tables');
         }
 
         if (!tables.includes(config.source_a) || !tables.includes(config.source_b)) {
-            return 'Bitte nur vorhandene SmartData-Tabellen verwenden.';
+            return t('val_err_existing_tables');
         }
 
         for (const side of ['a', 'b']) {
@@ -742,18 +746,18 @@ export default class PipelineEditor extends View {
             const column = (cols[side] || []).find(item => item.name === columnName);
 
             if (!column) {
-                return `Bitte eine vorhandene Zeitspalte für Tabelle ${side.toUpperCase()} auswählen.`;
+                return t('time_column', side.toUpperCase());
             }
 
             if (!this.isTimestampType?.(column)) {
-                return `Spalte „${column.name}“ in Tabelle ${side.toUpperCase()} hat keinen geeigneten Zeit-Datentyp.`;
+                return t('time_type', column.name, side.toUpperCase());
             }
         }
 
         // Sicherer Vergleich nach Normalisierung
         const mode = String(config.matching_mode || '').toLowerCase().trim();
         if (!CONFIG.matchingModes.includes(mode)) {
-            return `Ungültiger Matching-Modus (Erhalten: "${config.matching_mode}").`;
+            return t('bad_mode', config.matching_mode);
         }
 
         if (
@@ -761,11 +765,11 @@ export default class PipelineEditor extends View {
             config.tolerance_seconds < CONFIG.limits.toleranceMin ||
             config.tolerance_seconds > CONFIG.limits.toleranceMax
         ) {
-            return `Die Toleranz muss zwischen ${CONFIG.limits.toleranceMin} und ${CONFIG.limits.toleranceMax} Sekunden liegen.`;
+            return t('tolerance_range', CONFIG.limits.toleranceMin, CONFIG.limits.toleranceMax);
         }
 
         if (!CONFIG.patterns.tableName.test(config.target_table)) {
-            return 'Bitte einen gültigen Namen für die Zieltabelle eingeben.';
+            return t('val_err_target_table');
         }
 
         return null;
@@ -794,8 +798,8 @@ export default class PipelineEditor extends View {
         if (targetEl) targetEl.value = c.target_table || '';
 
         const updatePreview = () => {
-            if (jsonEl) jsonEl.textContent = 'Einstellungen verändert – bitte Konsolidierung testen und übernehmen.';
-            if (hintEl) hintEl.textContent = 'Noch nicht übernommen. Es werden keine Daten verarbeitet.';
+            if (jsonEl) showText(jsonEl, 'preview_changed');
+            if (hintEl) showText(hintEl, 'preview_hint_changed');
         };
 
         // Event-Listener sicher anbinden, falls root existiert
@@ -822,7 +826,7 @@ export default class PipelineEditor extends View {
         if (c.configured && jsonEl && hintEl) {
             const {configured, ...config} = c;
             jsonEl.textContent = JSON.stringify(config, null, 2);
-            hintEl.textContent = 'Zuletzt übernommene Konfiguration (nur lokal im Browser).';
+            showText(hintEl, 'preview_applied');
         }
     }
 
@@ -870,7 +874,7 @@ export default class PipelineEditor extends View {
 
         const backendPipelineId = this.resolveBackendPipelineId(tree);
         if (!backendPipelineId) {
-            const msg = 'Kein Backend-Job verknüpft. Bitte im Baustein „Skript / Job“ einen vorhandenen Job auswählen und die Pipeline speichern.';
+            const msg = t('no_linked_job');
             this.runResults = this.runResults || {};
             this.runResults[tree.id] = 'error';
             treeManager.renderTreeList();
@@ -924,7 +928,7 @@ export default class PipelineEditor extends View {
         try {
             const startRes = await startPipelineExecution(backendPipelineId);
             this.activeChainRunId = startRes?.chainrunid || null;
-            this.showMessage?.(`Backend-Pipeline ${backendPipelineId} gestartet (chainrunid: ${this.activeChainRunId || 'läuft'}).`);
+            this.showMessage?.(t('backend_started', backendPipelineId, this.activeChainRunId || t('running_state')));
             await this.pollBackendExecution(tree, backendPipelineId);
         } catch (err) {
             console.error('Pipeline-Start fehlgeschlagen:', err);
@@ -936,7 +940,7 @@ export default class PipelineEditor extends View {
                 this.runState.errorMessage = err.message;
             }
             if (this.visualModelMessage) {
-                this.visualModelMessage.textContent = `✕ Backend-Start fehlgeschlagen: ${err.message}`;
+                showText(this.visualModelMessage, 'backend_start_error', err.message);
                 this.visualModelMessage.classList.add('pm-vm-message-error');
                 this.visualModelMessage.hidden = false;
             }
@@ -982,7 +986,7 @@ export default class PipelineEditor extends View {
                     this.runState.errorMessage = errText;
                 }
                 if (this.visualModelMessage) {
-                    this.visualModelMessage.textContent = `✕ Pipeline ${backendPipelineId} fehlgeschlagen: ${errText}`;
+                    showText(this.visualModelMessage, 'pipeline_failed', backendPipelineId, errText);
                     this.visualModelMessage.classList.add('pm-vm-message-error');
                     this.visualModelMessage.hidden = false;
                 }
@@ -992,7 +996,7 @@ export default class PipelineEditor extends View {
                     this.runState.active = this.runState.steps.length;
                     this.runState.error = null;
                 }
-                this.showMessage?.(`Pipeline ${backendPipelineId} erfolgreich beendet (${logs.length} Log-Einträge).`);
+                this.showMessage?.(t('pipeline_done', backendPipelineId, logs.length));
             }
 
             this.renderFlow();
@@ -1002,7 +1006,7 @@ export default class PipelineEditor extends View {
             this.activeBackendRunPipelineId = null;
             this.runResults[tree.id] = 'error';
             if (this.visualModelMessage) {
-                this.visualModelMessage.textContent = `✕ Statusabfrage fehlgeschlagen: ${err.message}`;
+                showText(this.visualModelMessage, 'status_error', err.message);
                 this.visualModelMessage.classList.add('pm-vm-message-error');
                 this.visualModelMessage.hidden = false;
             }

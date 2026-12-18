@@ -1,3 +1,4 @@
+import { showText, t, bindLabel } from './PipelineI18n.js';
 import { destination, exportRows } from './PipelineResultExport.js';
 
 import { CONFIG, url as apiUrl } from '../config/PipelineConfig.js';
@@ -35,7 +36,7 @@ export function buildFilterQuery(
 
     if (!table || !column || /[,]/.test(column)) {
         throw new Error(
-            'Bitte eine gültige Tabelle und Spalte auswählen.'
+            t('ui_choose_a_valid_table_and_column')
         );
     }
 
@@ -44,7 +45,7 @@ export function buildFilterQuery(
         !Object.hasOwn(comparisons, operator)
     ) {
         throw new Error(
-            'Die Vorschau unterstützt derzeit nur numerische Vergleiche.'
+            t('ui_the_preview_currently_supports_numeric_comparisons')
         );
     }
 
@@ -70,7 +71,7 @@ function numericValue(value, type) {
 
     if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
         throw new Error(
-            'Bitte eine Zahl mit Punkt als Dezimaltrennzeichen eingeben.'
+            t('ui_use_a_decimal_point_when_entering')
         );
     }
 
@@ -81,7 +82,7 @@ function numericValue(value, type) {
         (integerType.test(type) && !Number.isSafeInteger(number))
     ) {
         throw new Error(
-            'Ungültiger oder nicht sicher darstellbarer Zahlenwert.'
+            t('ui_invalid_number_or_number_outside_the')
         );
     }
 
@@ -119,11 +120,11 @@ export function validateFilterSelection(editor) {
     const field = editor.$('fieldFilterColumn');
 
     if (!field || field.dataset.ready !== 'true') {
-        return 'Filter-Spalten sind noch nicht verfügbar.';
+        return t('ui_filter_columns_are_not_available_yet');
     }
 
     if (field.selectedOptions[0]?.dataset.missing === 'true') {
-        return 'Das gespeicherte Filterfeld ist nicht verfügbar.';
+        return t('ui_the_saved_filter_field_is_unavailable');
     }
 
     return null;
@@ -265,11 +266,10 @@ export async function setupFilterPanel(
 
         exportPanel.hidden = false;
         exportButton.disabled = exporting;
-        exportButton.textContent = 'Filterergebnisse speichern';
+        showText(exportButton, 'btn_save_filter');
 
         exportStatus.hidden = false;
-        exportStatus.textContent =
-            `${rows.length} Treffer bereit für ${target}.`;
+        showText(exportStatus, 'ready_export', rows.length, target);
     }
 
     if (exportButton) {
@@ -292,48 +292,41 @@ export async function setupFilterPanel(
 
             if (!valid()) {
                 clearFilterExport();
-                status.textContent =
-                    'Konfiguration geändert. Filter erneut testen.';
+                showText(status, 'ui_configuration_changed_test_the_filter_again');
                 return;
             }
 
             exporting = true;
             exportButton.disabled = true;
 
-            exportStatus.textContent =
-                'Zieltabelle wird geprüft ...';
+            showText(exportStatus, 'ui_checking_target_table');
 
             try {
 
                 const saved = await exportRows(
                     snapshot,
                     count => valid() && window.confirm(
-                        `${count} Filterergebnisse in ` +
-                        `${snapshot.target} speichern?\n\n` +
-                        'Die Datensätze werden angehängt.'
+                        t('confirm_export', count, snapshot.target)
                     )
                 );
 
                 if (exportSnapshot !== snapshot) return;
 
                 if (saved) {
-                    exportStatus.textContent =
-                        `${snapshot.rows.length} Ergebnisse gespeichert. ` +
-                        `Batch: ${snapshot.batch}`;
+                    showText(exportStatus, 'saved_export', snapshot.rows.length, snapshot.batch);
 
                     exportSnapshot = null;
                 } else {
-                    exportStatus.textContent =
-                        'Speichern abgebrochen.';
+                    showText(exportStatus, 'ui_save_cancelled');
                 }
 
             } catch (error) {
 
                 if (exportSnapshot === snapshot) {
                     exportStatus.textContent =
-                        error.message || 'Fehler beim Speichern.';
+                        error.message || t('ui_could_not_save_results');
 
-                    if (error.message?.includes('Speicherung unklar')) {
+                    if (error.code === 'EXPORT_UNCERTAIN') {
                         exportSnapshot = null;
                     }
                 }
@@ -390,7 +383,7 @@ export async function setupFilterPanel(
     // Filter testen
 
     button.disabled = true;
-    button.textContent = 'Filter testen und übernehmen';
+    bindLabel(button, 'btn_submit_filter');
 
     button.runPreview = async () => {
 
@@ -435,7 +428,7 @@ export async function setupFilterPanel(
                     !Object.hasOwn(comparisons, op)
                 ) {
                     throw new Error(
-                        'Bitte ein numerisches Feld und einen Vergleich auswählen.'
+                        t('ui_select_a_numeric_field_and_a')
                     );
                 }
 
@@ -443,7 +436,7 @@ export async function setupFilterPanel(
 
                 if (key() !== initial) {
                     throw new Error(
-                        'Datenquelle geändert. Filter erneut öffnen.'
+                        t('ui_source_changed_reopen_the_filter')
                     );
                 }
 
@@ -471,7 +464,7 @@ export async function setupFilterPanel(
                         !Number.isSafeInteger(actual)
                     ) {
                         throw new Error(
-                            'Zahlenwert außerhalb des sicheren Bereichs.'
+                            t('ui_number_outside_the_safe_range')
                         );
                     }
 
@@ -485,10 +478,7 @@ export async function setupFilterPanel(
 
                 // Anzahl der Treffer anzeigen
 
-                status.textContent =
-                    `${rows.length} von ${combined.length} ` +
-                    'Ergebniszeilen erfüllen die Bedingung. ' +
-                    'Keine Daten gespeichert.';
+                showText(status, 'filter_matches', rows.length, combined.length);
 
                 // Bis zu fünf Beispiele anzeigen
 
@@ -512,8 +502,7 @@ export async function setupFilterPanel(
                 type
             );
 
-            status.textContent =
-                'SmartData filtert die Datensätze ...';
+            showText(status, 'ui_smartdata_is_filtering_records');
 
             const response = await fetch(url, {
 
@@ -538,7 +527,7 @@ export async function setupFilterPanel(
 
             if (!Array.isArray(data.records)) {
                 throw new Error(
-                    'Antwort enthält keine Datensätze.'
+                    t('ui_no_records_in_the_response')
                 );
             }
 
@@ -552,7 +541,7 @@ export async function setupFilterPanel(
                 )
             ) {
                 throw new Error(
-                    'Die API-Antwort enthält Werte außerhalb der Filterbedingung.'
+                    t('ui_the_api_returned_values_outside_the')
                 );
             }
 
@@ -560,10 +549,7 @@ export async function setupFilterPanel(
                 return;
             }
 
-            status.textContent =
-                `${data.records.length} zurückgegebene Datensätze. ` +
-                'Alle erfüllen die Bedingung. ' +
-                'Keine Daten gespeichert.';
+            showText(status, 'returned_rows', data.records.length);
 
             output.textContent = JSON.stringify(
 
@@ -606,8 +592,7 @@ export async function setupFilterPanel(
 
             if (stillCurrent()) {
 
-                status.textContent =
-                    `Vorschau fehlgeschlagen: ${error.message}`;
+                showText(status, 'preview_error', error.message);
             }
 
         } finally {
@@ -629,8 +614,7 @@ export async function setupFilterPanel(
 
     if (!table) {
 
-        help.textContent =
-            'Bitte zuerst eine Quelle übernehmen.';
+        showText(help, 'ui_apply_a_source_first');
 
         return;
     }
@@ -661,7 +645,7 @@ export async function setupFilterPanel(
         const data = await response.json();
 
         if (!Array.isArray(data.attributes)) {
-            throw new Error('Spaltendefinition fehlt.');
+            throw new Error(t('ui_missing_column_definition_detail'));
         }
 
         return new Map(
@@ -685,9 +669,9 @@ export async function setupFilterPanel(
 
         if (!current()) return;
 
-        column.replaceChildren(
-            new Option('Keine Filterbedingung', '')
-        );
+        const emptyOption = new Option('', '');
+        bindLabel(emptyOption, 'ui_no_filter_condition');
+        column.replaceChildren(emptyOption);
 
         if (config) {
             const savedRows = previewRows(pipeline, config);
@@ -757,7 +741,7 @@ export async function setupFilterPanel(
         if (saved && !attributes.has(saved)) {
 
             const missing = new Option(
-                saved + ' (nicht vorhanden)',
+                saved + t('ui_missing'),
                 saved
             );
 
@@ -774,19 +758,9 @@ export async function setupFilterPanel(
 
         // Information für den Benutzer
 
-        help.textContent = config
-
-            ? (
-                fields.size
-
-                    ? 'Numerische Felder aus ' +
-                      combined.length +
-                      ' konsolidierten Zeilen.'
-
-                    : 'Keine numerischen Felder im Ergebnis.'
-            )
-
-            : `Echte Spalten aus ${table}.`;
+        if (!config) showText(help, 'columns_from', table);
+        else if (fields.size) showText(help, 'numeric_summary', combined.length);
+        else showText(help, 'ui_no_numeric_fields_in_the_result');
 
         resetPreview();
 
@@ -794,8 +768,7 @@ export async function setupFilterPanel(
 
         if (current()) {
 
-            help.textContent =
-                `Spalten konnten nicht geladen werden: ${error.message}`;
+            showText(help, 'load_error', error.message);
         }
     }
 }

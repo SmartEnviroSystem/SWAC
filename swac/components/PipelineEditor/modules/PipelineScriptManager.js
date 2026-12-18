@@ -1,3 +1,4 @@
+import { t, bindLabel } from './PipelineI18n.js';
 import { CONFIG } from "../config/PipelineConfig.js";
 
 let editor = null;
@@ -32,7 +33,7 @@ export function populateScriptList() {
     if (!select) return;
 
     select.replaceChildren();
-    select.add(new Option('Bitte auswählen', ''));
+    select.add(new Option(t('form_source_select'), ''));
 
     const createGroup = (title, scripts) => {
         if (!Array.isArray(scripts) || !scripts.length) return;
@@ -52,8 +53,8 @@ export function populateScriptList() {
     const predefined = editor.predefinedScripts || [];
     const own = editor.ownScripts || [];
 
-    createGroup('Vorhandene Skripte', predefined);
-    createGroup('Eigene Skripte', own);
+    createGroup(t('group_existing_scripts'), predefined);
+    createGroup(t('group_own_scripts'), own);
 
     const p = editor.getActiveScriptStep() || {};
     select.value = p.scriptType === 'job' ? '' : (p.script || '');
@@ -135,11 +136,8 @@ export function setScriptMode(nextMode) {
 
     const submitBtn = editor.$('submitSettings');
     if (submitBtn) {
-        submitBtn.textContent = nextMode === 'new'
-            ? 'Eigenes Skript übernehmen'
-            : nextMode === 'job'
-                ? 'Job übernehmen'
-                : 'Änderungen übernehmen';
+        bindLabel(submitBtn, nextMode === 'new' ? 'btn_submit_custom'
+            : nextMode === 'job' ? 'btn_submit_job' : 'btn_submit');
     }
 
     if (typeof editor.clearMessage === 'function') {
@@ -212,7 +210,7 @@ export function setupScriptPanel() {
 
             // Syntax-Bug behoben: Dateigrößen-Prüfung auf 100 KB (100 * 1024 Bytes)
             if (!file.name.toLowerCase().endsWith('.py') || file.size > CONFIG.limits.scriptMaxBytes) {
-                editor.showMessage?.('Bitte eine .py-Datei bis maximal 100 KB wählen.');
+                editor.showMessage?.(t('msg_file_size_err'));
                 event.target.value = '';
                 return;
             }
@@ -226,9 +224,9 @@ export function setupScriptPanel() {
                 const nameField = editor.$('newScriptName');
                 if (nameField) nameField.value = file.name;
 
-                editor.showMessage?.('Python-Datei in den Editor geladen.');
+                editor.showMessage?.(t('msg_file_loaded'));
             } catch (error) {
-                editor.showMessage?.('Datei konnte nicht gelesen werden.');
+                editor.showMessage?.(t('msg_file_read_err'));
             }
         });
     }
@@ -253,26 +251,26 @@ export function submitNewScript(activeScript) {
 
     // Dateinamen gegen das erlaubte Muster (z. B. .py-Endung) prüfen
     if (!CONFIG.patterns.scriptName.test(name)) {
-        editor.showMessage?.('Bitte einen gültigen Dateinamen wie mein_skript.py eingeben.');
+        editor.showMessage?.(t('msg_script_name_err'));
         return;
     }
 
     // Leeren Code bzw. reine Leerzeichen/Zeilenumbrüche ablehnen
     if (!code.trim()) {
-        editor.showMessage?.('Bitte Python-Code eingeben oder eine .py-Datei importieren.');
+        editor.showMessage?.(t('msg_script_code_err'));
         return;
     }
 
     // UTF-8-Bytegröße messen, da Zeichen wie Umlaute mehr als 1 Byte belegen können
     if (new TextEncoder().encode(code).byteLength > CONFIG.limits.scriptMaxBytes) {
-        editor.showMessage?.('Der Python-Code darf maximal 100 KB groß sein.');
+        editor.showMessage?.(t('msg_script_size_err'));
         return;
     }
 
     // Konflikte mit vordefinierten Skripten verhindern, damit Namen eindeutig bleiben
     const predefinedScripts = editor.predefinedScripts || [];
     if (predefinedScripts.some(script => script.name === name)) {
-        editor.showMessage?.('Dieser Skriptname ist bereits vergeben. Bitte einen anderen Namen wählen.');
+        editor.showMessage?.(t('msg_script_exists_err'));
         return;
     }
 
@@ -307,7 +305,7 @@ export function submitNewScript(activeScript) {
     editor.renderDetails?.();
     editor.renderPipelineActionForm();
 
-    editor.showMessage?.(`Eigenes Skript „${name}“ wurde zur Skriptliste hinzugefügt.`);
+    editor.showMessage?.(t('script_added', name));
 }
 
 /**

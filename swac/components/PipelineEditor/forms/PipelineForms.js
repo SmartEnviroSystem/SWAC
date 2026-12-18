@@ -1,72 +1,72 @@
 export const forms = {
     source: `
                 <div class="pm-field">
-                  <label for="fieldSource">
+                  <label for="fieldSource" swac_lang="PipelineEditor.form_source_label">
                     Quelltabelle auswählen
                   </label>
                   <select id="fieldSource" name="source" disabled>
-                    <option value="">Tabellen werden geladen ...</option>
+                    <option value="" swac_lang="PipelineEditor.form_source_loading">Tabellen werden geladen ...</option>
                   </select>
-                  <span id="sourceHelp" class="pm-field-help">
+                  <span id="sourceHelp" class="pm-field-help" data-pm-initial="PipelineEditor.form_source_help">
                     Die Tabellen werden aus SmartData geladen.
                   </span>
                 </div>`,
 
     filter: `
-                <div class="pm-script-subheading">Zeitraum</div>
+                <div class="pm-script-subheading" swac_lang="PipelineEditor.ui_time_range">Zeitraum</div>
 
                 <div class="pm-field">
-                  <label for="fieldPeriod">Filterzeitraum auswählen</label>
+                  <label for="fieldPeriod" swac_lang="PipelineEditor.form_filter_label">Filterzeitraum auswählen</label>
 
                   <select id="fieldPeriod" name="period">
-                    <option>24 Stunden</option>
-                    <option>7 Tage</option>
-                    <option>30 Tage</option>
-                    <option>Alle Daten</option>
+                    <option value="24 Stunden" swac_lang="PipelineEditor.form_filter_24h">24 Stunden</option>
+                    <option value="7 Tage" swac_lang="PipelineEditor.form_filter_7d">7 Tage</option>
+                    <option value="30 Tage" swac_lang="PipelineEditor.form_filter_30d">30 Tage</option>
+                    <option value="Alle Daten" swac_lang="PipelineEditor.form_filter_all">Alle Daten</option>
                   </select>
 
-                  <span class="pm-field-help">
+                  <span class="pm-field-help" swac_lang="PipelineEditor.form_filter_help">
                     Zeitbereich für die ausgewählten Messdaten festlegen.
                   </span>
                 </div>
 
-                <div class="pm-script-subheading">
+                <div class="pm-script-subheading" swac_lang="PipelineEditor.ui_filter_condition_optional">
                   Filterbedingung (optional)
                 </div>
 
                 <div class="pm-field">
-                  <label for="fieldFilterColumn">
+                  <label for="fieldFilterColumn" swac_lang="PipelineEditor.ui_measurement_or_column_name">
                     Messwert-/Spaltenname
                   </label>
 
                   <select id="fieldFilterColumn"
                           name="filterColumn" disabled>
-                    <option value="">Spalten werden geladen ...</option>
+                    <option value="" swac_lang="PipelineEditor.columns_loading">Spalten werden geladen ...</option>
                   </select>
 
-                  <span id="filterColumnHelp" class="pm-field-help">
+                  <span id="filterColumnHelp" class="pm-field-help" data-pm-initial="PipelineEditor.ui_columns_are_loaded_from_smartdata_for">
                     Spalten der gewählten Quelle werden aus SmartData geladen.
                   </span>
                 </div>
 
                 <div class="pm-field">
-                  <label for="fieldFilterOperator">
+                  <label for="fieldFilterOperator" swac_lang="PipelineEditor.ui_comparison_operator">
                     Vergleichsoperator
                   </label>
 
                   <select id="fieldFilterOperator" name="filterOperator">
-                    <option value="gt">Größer als (&gt;)</option>
-                    <option value="gte">Größer oder gleich (&gt;=)</option>
-                    <option value="lt">Kleiner als (&lt;)</option>
-                    <option value="lte">Kleiner oder gleich (&lt;=)</option>
-                    <option value="eq">Gleich (=)</option>
-                    <option value="neq">Ungleich (!=)</option>
-                    <option value="contains">Enthält</option>
+                    <option value="gt" swac_lang="PipelineEditor.ui_greater_than">Größer als (&gt;)</option>
+                    <option value="gte" swac_lang="PipelineEditor.ui_greater_than_or_equal_to">Größer oder gleich (&gt;=)</option>
+                    <option value="lt" swac_lang="PipelineEditor.ui_less_than">Kleiner als (&lt;)</option>
+                    <option value="lte" swac_lang="PipelineEditor.ui_less_than_or_equal_to">Kleiner oder gleich (&lt;=)</option>
+                    <option value="eq" swac_lang="PipelineEditor.ui_equal_to">Gleich (=)</option>
+                    <option value="neq" swac_lang="PipelineEditor.ui_not_equal_to">Ungleich (!=)</option>
+                    <option value="contains" swac_lang="PipelineEditor.ui_contains">Enthält</option>
                   </select>
                 </div>
 
                 <div class="pm-field">
-                  <label for="fieldFilterValue">Vergleichswert</label>
+                  <label for="fieldFilterValue" swac_lang="PipelineEditor.ui_comparison_value">Vergleichswert</label>
 
                   <input id="fieldFilterValue"
                          name="filterValue"
@@ -75,7 +75,7 @@ export const forms = {
                 </div>
 
 
-                <p class="pm-field-help">
+                <p class="pm-field-help" swac_lang="PipelineEditor.ui_preview_this_numeric_condition_on_the">
                   Numerische Vorschau der aktuellen Bedingung auf der
                   Quelle oder nach der konfigurierten Konsolidierung
                   (max. 10.000 Zeilen je Quelle).
@@ -100,7 +100,7 @@ export const forms = {
 
                 <div id="filterExportPanel" hidden>
 
-                  <p class="pm-field-help">
+                  <p class="pm-field-help" swac_lang="PipelineEditor.ui_save_only_the_matches_from_this">
                     Nur die Ergebnisse dieser Filtervorschau vor der Python-Verarbeitung speichern.
                     Ohne Zeitraum, weitere Filter oder JobRunner.
                     Jeder neue Export fügt Zeilen hinzu.
@@ -110,7 +110,7 @@ export const forms = {
 
                   <button type="button"
                           class="pm-btn"
-                          id="filterExportButton">
+                          id="filterExportButton" swac_lang="PipelineEditor.btn_save_filter">
                     Filterergebnisse speichern
                   </button>
 
@@ -121,14 +121,14 @@ export const forms = {
 
                 </div>
 
-                <span class="pm-field-help">
+                <span class="pm-field-help" swac_lang="PipelineEditor.ui_applying_the_settings_stores_the_configuration">
                   Änderungen übernehmen speichert nur die Konfiguration
                   im Browser. Die Vorschau ändert keine Daten.
                   JobRunner-Anbindung folgt separat.
                 </span>`,
 
     consolidation: `
-                <p class="pm-field-help pm-con-intro">
+                <p class="pm-field-help pm-con-intro" swac_lang="PipelineEditor.form_con_intro">
                   Zeitbasiertes Matching aus dem
                   Datenkonsolidierungs-Mockup.
                   Tabelle A wird mit dem Schritt „Quelle“ synchronisiert.
@@ -136,36 +136,36 @@ export const forms = {
 
                 <div class="pm-field">
 
-                  <label for="fieldConSourceA">
+                  <label for="fieldConSourceA" swac_lang="PipelineEditor.form_con_source_a">
                     Erste Datenquelle (A)
                   </label>
 
                   <select id="fieldConSourceA" disabled required>
-                    <option value="">Tabellen werden geladen ...</option>
+                    <option value="" swac_lang="PipelineEditor.form_source_loading">Tabellen werden geladen ...</option>
                   </select>
 
                 </div>
 
                 <div class="pm-field">
 
-                  <label for="fieldConSourceB">
+                  <label for="fieldConSourceB" swac_lang="PipelineEditor.form_con_source_b">
                     Zweite Datenquelle (B)
                   </label>
 
                   <select id="fieldConSourceB" disabled required>
-                    <option value="">Tabellen werden geladen ...</option>
+                    <option value="" swac_lang="PipelineEditor.form_source_loading">Tabellen werden geladen ...</option>
                   </select>
 
                 </div>
 
                 <div class="pm-field">
 
-                  <label for="fieldConTimeA">
+                  <label for="fieldConTimeA" swac_lang="PipelineEditor.form_con_time_a">
                     Zeitstempel-Spalte A
                   </label>
 
                   <select id="fieldConTimeA" required disabled>
-                    <option value="">
+                    <option value="" swac_lang="PipelineEditor.select_table_first_a">
                       Zuerst Tabelle A auswählen
                     </option>
                   </select>
@@ -176,12 +176,12 @@ export const forms = {
 
                 <div class="pm-field">
 
-                  <label for="fieldConTimeB">
+                  <label for="fieldConTimeB" swac_lang="PipelineEditor.form_con_time_b">
                     Zeitstempel-Spalte B
                   </label>
 
                   <select id="fieldConTimeB" required disabled>
-                    <option value="">
+                    <option value="" swac_lang="PipelineEditor.select_table_first_b">
                       Zuerst Tabelle B auswählen
                     </option>
                   </select>
@@ -192,14 +192,14 @@ export const forms = {
 
                 <div class="pm-field">
 
-                  <label for="fieldConMode">Matching-Modus</label>
+                  <label for="fieldConMode" swac_lang="PipelineEditor.form_con_mode">Matching-Modus</label>
 
                   <select id="fieldConMode">
-                    <option value="intersection">
+                    <option value="intersection" swac_lang="PipelineEditor.form_con_mode_intersection">
                       Intersection – nur passende Zeitpunkte
                     </option>
 
-                    <option value="union">
+                    <option value="union" swac_lang="PipelineEditor.form_con_mode_union">
                       Union – auch nicht passende Datensätze
                     </option>
                   </select>
@@ -208,7 +208,7 @@ export const forms = {
 
                 <div class="pm-field">
 
-                  <label for="fieldConTolerance">
+                  <label for="fieldConTolerance" swac_lang="PipelineEditor.form_con_tolerance">
                     Zeitliche Toleranz (Sekunden)
                   </label>
 
@@ -223,7 +223,7 @@ export const forms = {
 
                 <div class="pm-field">
 
-                  <label for="fieldConTarget">
+                  <label for="fieldConTarget" swac_lang="PipelineEditor.form_con_target">
                     Zieltabelle der Konsolidierung
                   </label>
 
@@ -235,7 +235,7 @@ export const forms = {
                 </div>
 
 
-                <p class="pm-field-help">
+                <p class="pm-field-help" swac_lang="PipelineEditor.ui_match_up_to_rows_per_source">
                   Zeitliches Matching der geladenen Daten
                   (max. 10.000 pro Quelle).
                   Bis zu fünf Ergebnisbeispiele.
@@ -257,16 +257,16 @@ export const forms = {
 
                 <div class="pm-con-preview">
 
-                  <strong>Konfigurationsvorschau (JSON)</strong>
+                  <strong swac_lang="PipelineEditor.ui_configuration_preview_json">Konfigurationsvorschau (JSON)</strong>
 
-                  <p id="conPreviewHint" class="pm-field-help">
+                  <p id="conPreviewHint" class="pm-field-help" data-pm-initial="PipelineEditor.form_con_preview_none">
                     Noch keine Konfiguration übernommen.
                   </p>
 
                   <pre id="consolidationJson"
-                       aria-live="polite">Noch keine Konfiguration erzeugt.</pre>
+                       aria-live="polite" data-pm-initial="PipelineEditor.form_con_preview_raw">Noch keine Konfiguration erzeugt.</pre>
 
-                  <p class="pm-field-help">
+                  <p class="pm-field-help" swac_lang="PipelineEditor.form_con_notice">
                     Konfiguration für den Entwurf.
                     Die Testvorschau führt keine Jobs aus
                     und speichert keine Daten.
@@ -277,20 +277,20 @@ export const forms = {
     script: `
                 <div class="pm-script-modes"
                      role="group"
-                     aria-label="Skript oder Job auswählen"
+                     data-pm-aria-label="aria_choose_script_or_job" aria-label="Skript oder Job auswählen"
                      style="grid-template-columns:repeat(3,minmax(0,1fr))">
 
                   <button type="button"
                           class="pm-mode-btn"
                           data-script-mode="existing"
-                          aria-pressed="true">
+                          aria-pressed="true" swac_lang="PipelineEditor.script_mode_existing">
                     Skript
                   </button>
 
                   <button type="button"
                           class="pm-mode-btn"
                           data-script-mode="new"
-                          aria-pressed="false">
+                          aria-pressed="false" swac_lang="PipelineEditor.script_mode_new">
                     Eigenes Skript
                   </button>
 
@@ -307,7 +307,7 @@ export const forms = {
                      class="pm-script-panel"
                      hidden>
 
-                  <div class="pm-script-subheading">
+                  <div class="pm-script-subheading" swac_lang="PipelineEditor.job_panel_head">
                     Vorhandenen Job auswählen
                   </div>
 
@@ -316,10 +316,10 @@ export const forms = {
                     <label for="fieldJob">Job</label>
 
                     <select id="fieldJob" name="job" disabled>
-                      <option value="">Jobs werden geladen ...</option>
+                      <option value="" swac_lang="PipelineEditor.jobs_loading">Jobs werden geladen ...</option>
                     </select>
 
-                    <span class="pm-field-help" id="jobHelp">
+                    <span class="pm-field-help" id="jobHelp" data-pm-initial="PipelineEditor.jobs_loading_msg">
                       Bestehende Jobs werden aus SmartData geladen.
                     </span>
 
@@ -331,17 +331,17 @@ export const forms = {
 
                 <div id="existingScriptPanel" class="pm-script-panel">
 
-                  <div class="pm-script-subheading">
+                  <div class="pm-script-subheading" swac_lang="PipelineEditor.script_panel_head">
                     Skript aus der Liste auswählen
                   </div>
 
                   <div class="pm-field">
 
-                    <label for="fieldScript">Skript auswählen</label>
+                    <label for="fieldScript" swac_lang="PipelineEditor.script_select_label">Skript auswählen</label>
 
                     <select id="fieldScript" name="script"></select>
 
-                    <span class="pm-field-help">
+                    <span class="pm-field-help" swac_lang="PipelineEditor.script_select_help">
                       Vorhandenes oder selbst erstelltes Skript auswählen.
                     </span>
 
@@ -349,7 +349,7 @@ export const forms = {
 
                   <div class="pm-field">
 
-                    <label for="fieldDescription">Beschreibung</label>
+                    <label for="fieldDescription" swac_lang="PipelineEditor.new_script_desc">Beschreibung</label>
 
                     <textarea id="fieldDescription"
                               name="description"
@@ -359,14 +359,14 @@ export const forms = {
 
                   <div class="pm-field">
 
-                    <label for="fieldParameter">Parameter</label>
+                    <label for="fieldParameter" swac_lang="PipelineEditor.script_param_label">Parameter</label>
 
                     <input id="fieldParameter"
                            name="parameter"
                            type="text"
-                           placeholder="z. B. threshold=0.95">
+                           data-pm-placeholder="hint_threshold" placeholder="z. B. threshold=0.95">
 
-                    <span class="pm-field-help">
+                    <span class="pm-field-help" swac_lang="PipelineEditor.script_param_help">
                       Parameter für das ausgewählte Skript festlegen.
                     </span>
 
@@ -376,7 +376,7 @@ export const forms = {
                        id="ownCodePreviewWrapper"
                        hidden>
 
-                    <label>Quellcode des eigenen Skripts</label>
+                    <label swac_lang="PipelineEditor.script_code_label">Quellcode des eigenen Skripts</label>
 
                     <pre class="pm-custom-code-preview"
                          id="ownCodePreview"></pre>
@@ -389,51 +389,51 @@ export const forms = {
                      class="pm-script-panel"
                      hidden>
 
-                  <div class="pm-script-subheading">
+                  <div class="pm-script-subheading" swac_lang="PipelineEditor.ui_create_a_custom_python_script">
                     Eigenes Python-Skript erstellen
                   </div>
 
                   <div class="pm-field">
 
-                    <label for="newScriptName">Skriptname</label>
+                    <label for="newScriptName" swac_lang="PipelineEditor.new_script_name">Skriptname</label>
 
                     <input id="newScriptName"
                            name="newScriptName"
                            type="text"
                            autocomplete="off"
-                           placeholder="z. B. meine_auswertung.py">
+                           data-pm-placeholder="hint_script_file" placeholder="z. B. meine_auswertung.py">
 
                   </div>
 
                   <div class="pm-field">
 
-                    <label for="newScriptDescription">
+                    <label for="newScriptDescription" swac_lang="PipelineEditor.new_script_desc">
                       Beschreibung
                     </label>
 
                     <textarea id="newScriptDescription"
                               name="newScriptDescription"
                               rows="2"
-                              placeholder="Was macht das Skript?"></textarea>
+                              data-pm-placeholder="hint_description" placeholder="Was macht das Skript?"></textarea>
 
                   </div>
 
                   <div class="pm-field">
 
-                    <label for="newScriptParameter">
+                    <label for="newScriptParameter" swac_lang="PipelineEditor.new_script_param">
                       Parameter (optional)
                     </label>
 
                     <input id="newScriptParameter"
                            name="newScriptParameter"
                            type="text"
-                           placeholder="z. B. faktor=2">
+                           data-pm-placeholder="hint_factor" placeholder="z. B. faktor=2">
 
                   </div>
 
                   <div class="pm-field">
 
-                    <label for="newScriptCode">Python-Code</label>
+                    <label for="newScriptCode" swac_lang="PipelineEditor.new_script_code">Python-Code</label>
 
                     <textarea class="pm-code-editor"
                               id="newScriptCode"
@@ -442,7 +442,7 @@ export const forms = {
                               placeholder="def process(values):
     return [x * 2 for x in values]"></textarea>
 
-                    <span class="pm-field-help">
+                    <span class="pm-field-help" swac_lang="PipelineEditor.new_script_code_help">
                       Python-Code eingeben oder aus einer
                       .py-Datei übernehmen.
                     </span>
@@ -451,7 +451,7 @@ export const forms = {
 
                   <div class="pm-field">
 
-                    <label for="newScriptFile">
+                    <label for="newScriptFile" swac_lang="PipelineEditor.new_script_file">
                       Vorhandene .py-Datei importieren (optional)
                     </label>
 
@@ -460,7 +460,7 @@ export const forms = {
                            type="file"
                            accept=".py,text/x-python">
 
-                    <span class="pm-field-help">
+                    <span class="pm-field-help" swac_lang="PipelineEditor.new_script_file_help">
                       Dateigröße maximal 100 KB.
                     </span>
 
@@ -469,7 +469,7 @@ export const forms = {
                 </div>`,
 
     target: `
-                <div class="pm-script-subheading">
+                <div class="pm-script-subheading" swac_lang="PipelineEditor.ui_configure_output">
                   Ausgabe festlegen
                 </div>
 
@@ -477,41 +477,41 @@ export const forms = {
 
                 <div class="pm-field">
 
-                  <label for="targetPicker">
+                  <label for="targetPicker" swac_lang="PipelineEditor.ui_select_an_existing_target_table">
                     Vorhandene Zieltabelle auswählen
                   </label>
 
                   <select id="targetPicker"
                           name="target"
                           required>
-                    <option value="">Tabelle auswählen</option>
+                    <option value="" swac_lang="PipelineEditor.ui_select_a_table">Tabelle auswählen</option>
                   </select>
 
-                  <p class="pm-field-help">
+                  <p class="pm-field-help" swac_lang="PipelineEditor.ui_choose_a_suitable_export_table_or">
                     Für den Export eine passende Tabelle wählen
                     oder unten eine neue erstellen.
                   </p>
 
                   <!-- Neue Zieltabelle erstellen -->
 
-                  <label for="fieldTarget">
+                  <label for="fieldTarget" swac_lang="PipelineEditor.ui_new_target_table_name">
                     Name der neuen Zieltabelle
                   </label>
 
                   <input id="fieldTarget"
                          type="text"
                          maxlength="63"
-                         placeholder="z. B. pipeline_results_2026">
+                         data-pm-placeholder="hint_target" placeholder="z. B. pipeline_results_2026">
 
                   <button type="button"
                           class="pm-btn"
-                          id="createResultTable">
+                          id="createResultTable" swac_lang="PipelineEditor.btn_create_table">
                     Neue Zieltabelle erstellen
                   </button>
 
                   <p class="pm-field-help"
                      id="createResultStatus"
-                     role="status">
+                     role="status" data-pm-initial="PipelineEditor.ui_the_new_table_is_empty_apply">
 
                     Die neue Tabelle ist zunächst leer.
                     Danach Änderungen übernehmen und die
@@ -523,21 +523,21 @@ export const forms = {
 
                 <div class="pm-field">
 
-                  <label for="fieldTargetFormat">
+                  <label for="fieldTargetFormat" swac_lang="PipelineEditor.ui_output_format">
                     Ausgabeformat
                   </label>
 
                   <select id="fieldTargetFormat" name="targetFormat">
 
-                    <option value="table">
+                    <option value="table" swac_lang="PipelineEditor.ui_smartdata_table">
                       SmartData-Tabelle
                     </option>
 
-                    <option value="csv">
+                    <option value="csv" swac_lang="PipelineEditor.ui_csv_configuration">
                       CSV (Konfiguration)
                     </option>
 
-                    <option value="json">
+                    <option value="json" swac_lang="PipelineEditor.ui_json_configuration">
                       JSON (Konfiguration)
                     </option>
 
@@ -547,22 +547,22 @@ export const forms = {
 
                 <div class="pm-field">
 
-                  <label for="fieldTargetWriteMode">
+                  <label for="fieldTargetWriteMode" swac_lang="PipelineEditor.ui_write_mode">
                     Schreibmodus
                   </label>
 
                   <select id="fieldTargetWriteMode"
                           name="targetWriteMode">
 
-                    <option value="replace">
+                    <option value="replace" swac_lang="PipelineEditor.ui_replace">
                       Ersetzen
                     </option>
 
-                    <option value="append">
+                    <option value="append" swac_lang="PipelineEditor.ui_append_records">
                       Datensätze anhängen
                     </option>
 
-                    <option value="upsert">
+                    <option value="upsert" swac_lang="PipelineEditor.ui_update_or_insert">
                       Aktualisieren oder einfügen
                     </option>
 
@@ -577,10 +577,10 @@ export const forms = {
                            type="checkbox"
                            style="width:auto;margin-right:7px">
 
-                    Zeitstempel einschließen
+                    <span swac_lang="PipelineEditor.include_timestamp">Zeitstempel einschließen</span>
                   </label>
 
-                  <span class="pm-field-help">
+                  <span class="pm-field-help" swac_lang="PipelineEditor.ui_these_output_settings_are_stored_locally">
                     Diese Optionen werden vorerst nur lokal
                     als Zielkonfiguration gespeichert.
                   </span>

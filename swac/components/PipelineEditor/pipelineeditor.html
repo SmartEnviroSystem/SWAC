@@ -17,38 +17,38 @@
       </div>
 
       <div class="pm-card-body">
-        <div id="pipelineTreeList" class="pm-tree-list" role="group" aria-label="Pipeline-Bäume"></div>
+        <div id="pipelineTreeList" class="pm-tree-list" role="group" data-pm-aria-label="aria_pipeline_trees" aria-label="Pipeline-Bäume"></div>
         <details id="storedPipelineBrowser" style="margin:10px 0 14px">
-          <summary class="pm-smhead" style="cursor:pointer">Gespeicherte Pipelines (SmartData)</summary>
+          <summary class="pm-smhead" style="cursor:pointer" swac_lang="PipelineEditor.ui_saved_pipelines_smartdata">Gespeicherte Pipelines (SmartData)</summary>
           <div style="margin-top:9px">
-            <select id="storedPipelineSelect" aria-label="Gespeicherte Pipeline" style="width:100%;padding:7px">
-              <option value="">Pipeline auswählen</option>
+            <select id="storedPipelineSelect" data-pm-aria-label="aria_saved_pipeline" aria-label="Gespeicherte Pipeline" style="width:100%;padding:7px">
+              <option value="" swac_lang="PipelineEditor.ui_select_a_pipeline">Pipeline auswählen</option>
             </select>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
-              <button type="button" class="pm-btn" id="storedPipelinesRefresh">Pipeline-Liste aktualisieren</button>
-              <button type="button" class="pm-btn" id="storedPipelinesLoad">Pipeline erneut laden</button>
-              <button type="button" class="pm-btn" id="storedPipelinesLoadVisual">Im VisualModel laden</button>
-              <button type="button" class="pm-btn" id="storedPipelinesNewBackend">+ Backend-Pipeline erstellen</button>
-              <button type="button" class="pm-btn" id="storedPipelinesView">Pipeline-JSON anzeigen</button>
+              <button type="button" class="pm-btn" id="storedPipelinesRefresh" swac_lang="PipelineEditor.ui_refresh_pipeline_list">Pipeline-Liste aktualisieren</button>
+              <button type="button" class="pm-btn" id="storedPipelinesLoad" swac_lang="PipelineEditor.ui_reload_pipeline">Pipeline erneut laden</button>
+              <button type="button" class="pm-btn" id="storedPipelinesLoadVisual" swac_lang="PipelineEditor.ui_load_in_visualmodel">Im VisualModel laden</button>
+              <button type="button" class="pm-btn" id="storedPipelinesNewBackend" swac_lang="PipelineEditor.ui_create_backend_pipeline">+ Backend-Pipeline erstellen</button>
+              <button type="button" class="pm-btn" id="storedPipelinesView" swac_lang="PipelineEditor.ui_show_pipeline_json">Pipeline-JSON anzeigen</button>
             </div>
-            <p id="storedPipelineStatus" class="pm-field-help" aria-live="polite">Gespeicherte Backend-Graphen oder SWAC-VisualModel-Entwürfe auswählen.</p>
+            <p id="storedPipelineStatus" class="pm-field-help" aria-live="polite" data-pm-initial="PipelineEditor.ui_choose_a_saved_backend_graph_or">Gespeicherte Backend-Graphen oder SWAC-VisualModel-Entwürfe auswählen.</p>
             <details id="storedPipelineJsonDetails" style="margin-top:8px">
-              <summary>Pipeline-Definition (JSON)</summary>
-              <pre id="storedPipelineJson" style="max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere">Klicken Sie auf „Pipeline-JSON anzeigen“, um die Definition zu laden.</pre>
+              <summary swac_lang="PipelineEditor.ui_pipeline_definition_json">Pipeline-Definition (JSON)</summary>
+              <pre id="storedPipelineJson" style="max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere" data-pm-initial="PipelineEditor.ui_click_show_pipeline_json_to_load">Klicken Sie auf „Pipeline-JSON anzeigen“, um die Definition zu laden.</pre>
             </details>
           </div>
         </details>
         <details id="visualPersistencePanel" open style="margin:8px 0 14px;padding:10px;border:1px solid #d5deeb;border-radius:8px">
-          <summary class="pm-smhead" style="cursor:pointer">Pipeline-Entwurf speichern</summary>
+          <summary class="pm-smhead" style="cursor:pointer" swac_lang="PipelineEditor.ui_save_pipeline_draft">Pipeline-Entwurf speichern</summary>
           <div style="margin-top:9px">
-            <label for="visualDbName" style="display:block;font-weight:600;margin-bottom:5px">Name der Pipeline</label>
-            <input id="visualDbName" type="text" maxlength="120" style="width:100%;box-sizing:border-box;padding:7px" aria-label="SWAC-VisualModel Pipeline-Name">
+            <label for="visualDbName" style="display:block;font-weight:600;margin-bottom:5px" swac_lang="PipelineEditor.ui_pipeline_name">Name der Pipeline</label>
+            <input id="visualDbName" type="text" maxlength="120" style="width:100%;box-sizing:border-box;padding:7px" data-pm-aria-label="aria_swac_visualmodel_pipeline_name" aria-label="SWAC-VisualModel Pipeline-Name">
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
-              <button type="button" class="pm-btn" id="visualDbCreate">Als neuen Entwurf speichern</button>
-              <button type="button" class="pm-btn" id="visualDbUpdate" disabled>Entwurf aktualisieren</button>
+              <button type="button" class="pm-btn" id="visualDbCreate" swac_lang="PipelineEditor.ui_save_as_new_draft">Als neuen Entwurf speichern</button>
+              <button type="button" class="pm-btn" id="visualDbUpdate" disabled swac_lang="PipelineEditor.ui_update_draft">Entwurf aktualisieren</button>
             </div>
-            <p class="pm-field-help" style="margin-top:8px">Speichert Quelle, Konsolidierung, Filter, Skript / Job und Ziel als SWAC-Entwurf in SmartData. Nicht ausführbar: Backend-Mapping und ML-Skriptbereitstellung fehlen noch.</p>
-            <p id="visualDbStatus" class="pm-field-help" role="status" aria-live="polite">Lokaler Entwurf · noch nicht gespeichert.</p>
+            <p class="pm-field-help" style="margin-top:8px" swac_lang="PipelineEditor.ui_save_the_source_consolidation_filter_script">Speichert Quelle, Konsolidierung, Filter, Skript / Job und Ziel als SWAC-Entwurf in SmartData. Nicht ausführbar: Backend-Mapping und ML-Skriptbereitstellung fehlen noch.</p>
+            <p id="visualDbStatus" class="pm-field-help" role="status" aria-live="polite" data-pm-initial="PipelineEditor.ui_local_draft_not_saved_yet">Lokaler Entwurf · noch nicht gespeichert.</p>
           </div>
         </details>
         <div style="height:10px"></div>
@@ -61,7 +61,7 @@
 
         <div class="pm-smhead" swac_lang="PipelineEditor.palette_head">Verfügbare Bausteine</div>
 
-        <div class="pm-palette" aria-label="Bausteintypen">
+        <div class="pm-palette" data-pm-aria-label="aria_step_types" aria-label="Bausteintypen">
           <span class="pm-chip pm-chip-source" swac_lang="PipelineEditor.chip_source">Quelle</span>
           <span class="pm-chip pm-chip-filter" swac_lang="PipelineEditor.chip_filter">Filter</span>
           <span class="pm-chip pm-chip-consolidation" swac_lang="PipelineEditor.chip_consolidation">Konsolidierung</span>
@@ -76,43 +76,43 @@
     </section>
 
     <!-- Pipeline-Editor / VisualModel -->
-    <section class="pm-card" aria-label="Pipeline-Editor">
+    <section class="pm-card" data-pm-editor data-pm-aria-label="aria_pipeline_editor" aria-label="Pipeline-Editor">
 
       <div class="pm-card-head">
         <h2 swac_lang="PipelineEditor.editor_title">Pipeline-Editor</h2>
-        <p id="pipelineLabel" swac_lang="PipelineEditor.editor_subtitle">Messdaten aufbereiten</p>
+        <p id="pipelineLabel">Messdaten aufbereiten</p>
       </div>
       <!-- Separate read-only representation of a persisted SmartDataJobs graph. -->
       <div id="backendPipelineViewer" hidden style="display:none;padding:14px 16px">
-        <p class="pm-field-help" style="margin-bottom:8px">BACKEND-PIPELINE · AUS DATAPIPLINES GELADEN</p>
+        <p class="pm-field-help" style="margin-bottom:8px" swac_lang="PipelineEditor.ui_backend_pipeline_loaded_from_the_database">BACKEND-PIPELINE · AUS DATAPIPLINES GELADEN</p>
         <h3 id="backendPipelineHeading" style="margin:0 0 10px"></h3>
-        <p class="pm-field-help">Echte Backend-Actions aus PostgreSQL. Die lokale SWAC-Pipeline und ihre fünf Bausteine bleiben unverändert. Nur Leseansicht, keine Ausführung.</p>
+        <p class="pm-field-help" swac_lang="PipelineEditor.ui_backend_actions_from_postgresql_this_read">Echte Backend-Actions aus PostgreSQL. Die lokale SWAC-Pipeline und ihre fünf Bausteine bleiben unverändert. Nur Leseansicht, keine Ausführung.</p>
         <div id="backendPipelineNodes" style="margin:12px 0"></div>
         <details style="margin:10px 0">
-          <summary>Backend-Verbindungen (JSON)</summary>
+          <summary swac_lang="PipelineEditor.ui_backend_connections_json">Backend-Verbindungen (JSON)</summary>
           <pre id="backendPipelineLinks" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto"></pre>
         </details>
-        <p style="font-weight:600;margin:12px 0 5px">Schritt-Parameter</p>
+        <p style="font-weight:600;margin:12px 0 5px" swac_lang="PipelineEditor.ui_step_parameters">Schritt-Parameter</p>
         <pre id="backendPipelineStepDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;padding:10px;background:#f3f6fa;border-radius:6px"></pre>
-        <button type="button" class="pm-btn" id="backendPipelineClose">Zurück zum SWAC-Editor</button>
+        <button type="button" class="pm-btn" id="backendPipelineClose" swac_lang="PipelineEditor.ui_back_to_swac_editor">Zurück zum SWAC-Editor</button>
       </div>
 
       <!-- Schnellwahl / Nodes -->
-      <div class="pm-step-nav" aria-label="Tastaturbedienbare Baustein-Schnellwahl">
+      <div class="pm-step-nav" data-pm-aria-label="aria_keyboard_accessible_step_selection" aria-label="Tastaturbedienbare Baustein-Schnellwahl">
 
         <button type="button" class="pm-node" data-step="source" aria-pressed="false">
           <span class="pm-node-name" swac_lang="PipelineEditor.node_source">Quelle</span>
-          <span class="pm-node-value" id="sourcePreview" swac_lang="PipelineEditor.node_source_default">Noch nicht gewählt</span>
+          <span class="pm-node-value" id="sourcePreview">Noch nicht gewählt</span>
         </button>
 
         <button type="button" class="pm-node" data-step="consolidation" aria-pressed="false">
           <span class="pm-node-name" swac_lang="PipelineEditor.node_consolidation">Konsolidierung</span>
-          <span class="pm-node-value" id="consolidationPreview" swac_lang="PipelineEditor.node_consolidation_default">Noch nicht konfiguriert</span>
+          <span class="pm-node-value" id="consolidationPreview">Noch nicht konfiguriert</span>
         </button>
 
         <button type="button" class="pm-node" data-step="filter" aria-pressed="false">
           <span class="pm-node-name" swac_lang="PipelineEditor.node_filter">Filter</span>
-          <span class="pm-node-value" id="filterPreview" swac_lang="PipelineEditor.node_filter_default">Zeitraum: 7 Tage</span>
+          <span class="pm-node-value" id="filterPreview">Zeitraum: 7 Tage</span>
         </button>
 
         <button type="button" class="pm-node" data-step="script" aria-pressed="true">
@@ -122,7 +122,7 @@
 
         <button type="button" class="pm-node" data-step="target" aria-pressed="false">
           <span class="pm-node-name" swac_lang="PipelineEditor.node_target">Ziel</span>
-          <span class="pm-node-value" id="targetPreview" swac_lang="PipelineEditor.node_target_default">ergebnis_tabelle</span>
+          <span class="pm-node-value" id="targetPreview">ergebnis_tabelle</span>
         </button>
 
       </div>
@@ -131,26 +131,26 @@
       <div class="pm-visual-toolbar">
         <span class="pm-visual-heading" swac_lang="PipelineEditor.visualmodel_heading">SWAC VisualModel · Baumansicht</span>
 
-        <div class="pm-visual-controls" role="group" aria-label="Baumansicht steuern">
+        <div class="pm-visual-controls" role="group" data-pm-aria-label="aria_tree_view_controls" aria-label="Baumansicht steuern">
 
           <button type="button"
                   class="pm-visual-control"
                   id="vmZoomOut"
-                  title="Verkleinern"
-                  aria-label="Verkleinern">−</button>
+                  data-pm-title="aria_zoom_out" title="Verkleinern"
+                  data-pm-aria-label="aria_zoom_out" aria-label="Verkleinern">−</button>
 
-          <output id="vmZoomLabel" aria-label="Zoomstufe">100 %</output>
+          <output id="vmZoomLabel" data-pm-aria-label="aria_zoom_level" aria-label="Zoomstufe">100 %</output>
 
           <button type="button"
                   class="pm-visual-control"
                   id="vmZoomIn"
-                  title="Vergrößern"
-                  aria-label="Vergrößern">＋</button>
+                  data-pm-title="aria_zoom_in" title="Vergrößern"
+                  data-pm-aria-label="aria_zoom_in" aria-label="Vergrößern">＋</button>
 
           <button type="button"
                   class="pm-visual-control pm-visual-reset"
                   id="vmReset"
-                  title="Ansicht zurücksetzen"
+                  data-pm-title="aria_reset_view" title="Ansicht zurücksetzen"
                   swac_lang="PipelineEditor.zoom_reset">Ansicht zurücksetzen</button>
 
           <!-- NEU: Editor vergrößern / verkleinern -->
@@ -167,7 +167,7 @@
       </div>
 
       <!-- VisualModel-Viewport -->
-      <div id="visualViewport" class="pm-visual-viewport" tabindex="0" aria-label="Pipeline-Baumansicht mit Scrollfunktion">
+      <div id="visualViewport" class="pm-visual-viewport" tabindex="0" data-pm-aria-label="aria_scrollable_pipeline_tree" aria-label="Pipeline-Baumansicht mit Scrollfunktion">
 
         <div id="visualModelHost" class="pm-visual-host">
           <div class="swac_visualmodel_drawarea"></div>
@@ -180,7 +180,7 @@
           <div class="swac_visualmodel_legend"></div>
         </div>
 
-        <div id="visualModelMessage" class="pm-visual-message" role="status" swac_lang="PipelineEditor.visual_loading">
+        <div id="visualModelMessage" class="pm-visual-message" role="status" data-pm-initial="PipelineEditor.visual_loading">
           VisualModel wird geladen ...
         </div>
       </div>
@@ -199,7 +199,7 @@
     </section>
 
     <!-- Bausteinkonfiguration -->
-    <section class="pm-card pm-settings" aria-label="Bausteinkonfiguration">
+    <section class="pm-card pm-settings" data-pm-aria-label="aria_step_settings" aria-label="Bausteinkonfiguration">
 
       <div class="pm-card-head">
         <h2 swac_lang="PipelineEditor.settings_title">Bausteinkonfiguration</h2>
@@ -207,10 +207,10 @@
       </div>
 
       <div class="pm-card-body">
-        <span class="pm-badge" id="currentStep" swac_lang="PipelineEditor.settings_badge">Ausgewählter Baustein: Skript</span>
+        <span class="pm-badge" id="currentStep">Ausgewählter Baustein: Skript</span>
 
         <form id="detailsForm"></form>
-<div id="pipelineActionPanel" style="margin-top:16px" aria-label="Backend-Action-Konfiguration"></div>
+<div id="pipelineActionPanel" style="margin-top:16px" data-pm-aria-label="aria_backend_action_settings" aria-label="Backend-Action-Konfiguration"></div>
 
         <div class="pm-feedback" id="feedback" role="status" hidden></div>
       </div>

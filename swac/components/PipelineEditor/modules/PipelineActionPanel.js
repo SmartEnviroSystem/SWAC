@@ -1,3 +1,4 @@
+import { showText, t } from './PipelineI18n.js';
 import { CONFIG } from "../config/PipelineConfig.js";
 import {loadPipelineActions} from "../backend/PipelineExecutionAdapter.js";
 
@@ -65,7 +66,7 @@ export function renderPipelineActionForm() {
     const catalog = editor.pipelineActions || [];
 
     if (!tree || !catalog.length) {
-        host.textContent = 'Keine Pipeline-Actions verfügbar.';
+        showText(host, 'ui_no_pipeline_actions_available');
         return;
     }
 
@@ -106,14 +107,14 @@ export function renderPipelineActionForm() {
     // Überschrift und Action-Auswahlfeld aufbauen
     const title = document.createElement('div');
     title.className = 'pm-script-subheading';
-    title.textContent = 'Verarbeitung auswählen';
+    showText(title, 'ui_select_processing');
     host.appendChild(title);
 
     const selectorField = document.createElement('div');
     selectorField.className = 'pm-field';
 
     const selectorLabel = document.createElement('label');
-    selectorLabel.textContent = 'Action auswählen';
+    showText(selectorLabel, 'ui_select_action');
     selectorLabel.htmlFor = 'pipelineActionSelect';
 
     const selector = document.createElement('select');
@@ -136,7 +137,7 @@ export function renderPipelineActionForm() {
     host.appendChild(fields);
 
     const previewTitle = document.createElement('summary');
-    previewTitle.textContent = 'Technische JSON-Vorschau';
+    showText(previewTitle, 'ui_technical_json_preview');
     const technicalDetails = document.createElement('details');
     technicalDetails.appendChild(previewTitle);
     host.appendChild(technicalDetails);
@@ -149,8 +150,7 @@ export function renderPipelineActionForm() {
 
     const note = document.createElement('p');
     note.className = 'pm-field-help';
-    note.textContent =
-        'Nur lokale Konfiguration. Noch keine Speicherung in PostgreSQL und keine Ausführung.';
+    showText(note, 'ui_local_configuration_only_no_data_saved');
     host.appendChild(note);
 
     // Rendert die Parameterfelder zur aktuellen Action und typisiert/validiert die JSON-Vorschau
@@ -178,7 +178,7 @@ export function renderPipelineActionForm() {
                     if (param.type === 'int') {
                         const number = Number(raw);
                         if (!Number.isSafeInteger(number)) {
-                            throw new Error(param.name + ': ganze Zahl erforderlich');
+                            throw new Error(t('integer_needed', param.name));
                         }
                         params[param.name] = number;
                     } else if (param.type === 'json') {
@@ -194,7 +194,7 @@ export function renderPipelineActionForm() {
                 }, null, 2);
             } catch (error) {
                 preview.textContent =
-                    'Ungültiger Parameter: ' + error.message;
+                    t('bad_parameter', error.message);
             }
         };
 

@@ -1,3 +1,4 @@
+import { showText, t } from './PipelineI18n.js';
 import { CONFIG } from "../config/PipelineConfig.js";
 import { getStoredPipeline, listPipelineEdges, listStoredPipelines } from "../backend/PipelineStorageClient.js";
 import { getVisualDraftRecord, isVisualDraft } from "../storage/PipelineVisualStorage.js";
@@ -45,7 +46,7 @@ export function setupStoredPipelineBrowser() {
         const details = editor.$('storedPipelineJsonDetails');
 
         if (preview) {
-            preview.textContent = 'Klicken Sie auf „Pipeline-JSON anzeigen“, um die Definition zu laden.';
+            showText(preview, 'ui_click_show_pipeline_json_to_load');
         }
         if (details) details.open = false;
 
@@ -69,7 +70,7 @@ export async function refreshStoredPipelines(selectValue = null) {
 
     const previous = selectValue ?? select.value;
     select.disabled = true;
-    status.textContent = 'Pipelines werden geladen...';
+    showText(status, 'ui_loading_pipelines');
 
     try {
         const [drafts, backendPipelines] = await Promise.all([
@@ -82,7 +83,7 @@ export async function refreshStoredPipelines(selectValue = null) {
 
         const placeholder = document.createElement('option');
         placeholder.value = '';
-        placeholder.textContent = 'Pipeline auswählen';
+        showText(placeholder, 'ui_select_a_pipeline');
         select.appendChild(placeholder);
 
         for (const draft of drafts) {
@@ -98,7 +99,7 @@ export async function refreshStoredPipelines(selectValue = null) {
             option.dataset.draftId = String(draftId);
             if (hasBackend) option.dataset.backendId = String(backendId);
 
-            const suffix = hasBackend ? ` · Backend #${backendId}` : ' · nur SWAC-Entwurf';
+            const suffix = hasBackend ? ` · Backend #${backendId}` : t('ui_swac_draft_only');
             option.textContent = `${draft.name || 'Pipeline'} (SWAC #${draftId}${suffix})`;
             select.appendChild(option);
         }
@@ -111,7 +112,7 @@ export async function refreshStoredPipelines(selectValue = null) {
             option.value = `backend:${id}`;
             option.dataset.backendId = String(id);
             const startInfo = record.startjob_id != null ? ` · Startjob ${record.startjob_id}` : '';
-            option.textContent = `${record.name || 'Backend-Pipeline'} (Backend #${id}${startInfo})`;
+            option.textContent = `${record.name || t('ui_backend_pipeline')} (Backend #${id}${startInfo})`;
             select.appendChild(option);
         }
 
@@ -119,12 +120,10 @@ export async function refreshStoredPipelines(selectValue = null) {
             select.value = previous;
         }
         const count = select.options.length - 1;
-        status.textContent = count === 1
-            ? '1 Pipeline geladen.'
-            : `${count} Pipelines geladen.`;
+        showText(status, count === 1 ? 'ui_pipeline_loaded' : 'pipelines_loaded', count);
         updateVisualLoadButton(select);
     } catch (error) {
-        status.textContent = `SmartData-Laden fehlgeschlagen: ${error.message}`;
+        showText(status, 'smartdata_error', error.message);
     } finally {
         select.disabled = false;
     }
@@ -132,10 +131,10 @@ export async function refreshStoredPipelines(selectValue = null) {
 
 export function openBackendRecordEditor(record) {
     const viewer = editor.$('backendPipelineViewer');
-    if (!viewer) throw new Error('Backend-Pipeline-Viewer fehlt.');
+    if (!viewer) throw new Error(t('ui_backend_pipeline_viewer_unavailable'));
 
-    const section = viewer.closest('section[aria-label="Pipeline-Editor"]');
-    if (!section) throw new Error('Pipeline-Editor-Bereich fehlt.');
+    const section = viewer.closest('section[data-pm-editor]');
+    if (!section) throw new Error(t('ui_pipeline_editor_unavailable'));
 
     closeBackendPipelineView();
 
@@ -162,7 +161,7 @@ export function openBackendRecordEditor(record) {
             onSaved: async saved => {
                 await refreshStoredPipelines(`backend:${saved.id}`);
                 const status = editor.$('storedPipelineStatus');
-                if (status) status.textContent = `Pipeline ${saved.id} in datajobs_pipelines & datajobs_edges gespeichert.`;
+                if (status) showText(status, 'backend_saved', saved.id);
             }
         });
     } catch (error) {
@@ -200,7 +199,7 @@ async function showStoredPipeline() {
     const opt = select?.selectedOptions?.[0];
 
     if (!select?.value || !status || !preview || !details) {
-        if (status) status.textContent = 'Bitte zuerst eine Pipeline auswählen.';
+        if (status) showText(status, 'ui_select_a_pipeline_first');
         return;
     }
 
@@ -219,9 +218,9 @@ async function showStoredPipeline() {
 
         preview.textContent = JSON.stringify(payload, null, 2);
         details.open = true;
-        status.textContent = 'Pipeline-Details geladen (JSON-Ansicht).';
+        showText(status, 'ui_pipeline_details_loaded_json_view');
     } catch (error) {
-        status.textContent = `Pipeline konnte nicht geladen werden: ${error.message}`;
+        showText(status, 'pipeline_error', error.message);
     }
 }
 
@@ -231,7 +230,7 @@ async function loadSelectedPipelineAutomatically() {
     const opt = select?.selectedOptions?.[0];
 
     if (!select?.value || !opt) {
-        if (status) status.textContent = 'Bitte eine gespeicherte Pipeline auswählen.';
+        if (status) showText(status, 'ui_select_a_saved_pipeline');
         return;
     }
 
@@ -242,19 +241,19 @@ async function loadSelectedPipelineAutomatically() {
 
     const backendId = opt.dataset.backendId;
     if (!backendId) {
-        if (status) status.textContent = 'Ungültige Pipeline-Auswahl.';
+        if (status) showText(status, 'ui_invalid_pipeline_selection');
         return;
     }
 
-    if (status) status.textContent = 'Backend-Pipeline und Kanten werden geladen...';
+    if (status) showText(status, 'ui_loading_backend_pipeline_and_connections');
 
     try {
         const record = await getStoredPipeline(backendId);
         const edges = await listPipelineEdges(record.id);
         openBackendRecordEditor({ ...record, edges });
-        if (status) status.textContent = `Backend-Pipeline ${record.id} (${edges.length} Kante(n)) zur Bearbeitung geladen.`;
+        if (status) showText(status, 'backend_loaded', record.id, edges.length);
     } catch (error) {
-        if (status) status.textContent = `Laden fehlgeschlagen: ${error.message}`;
+        if (status) showText(status, 'loading_failed', error.message);
     }
 }
 function updateVisualLoadButton(select) {

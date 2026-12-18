@@ -1,3 +1,4 @@
+import { t } from './PipelineI18n.js';
 import { CONFIG } from '../config/PipelineConfig.js';
 
 
@@ -88,7 +89,7 @@ export function setupCreateTreeButton(){
             editor.pipelineTrees.push(tree);
 
             activateTree?.(id, 'source');
-            editor.showMessage?.(`Neuer Pipeline-Baum ${id} angelegt (nur lokal im Browser).`);
+            editor.showMessage?.(t('tree_created', id));
         });
     }
 }
@@ -121,7 +122,7 @@ export function renderTreeList() {
 
         const status = document.createElement('span');
         status.className = 'pm-tree-status';
-        status.textContent = `${tree.storedVisualId ? 'DB ' + tree.storedVisualId + ' · ' : ''}${tree.isDraft ? 'Entwurf · ' : ''}${5 + (tree.data?.extraFilters?.length || 0) + (tree.data?.extraScripts?.length || 0)} Schritte · Baum ${tree.id}`;
+        status.textContent = `${tree.storedVisualId ? 'DB ' + tree.storedVisualId + ' · ' : ''}${tree.isDraft ? t('draft') + ' · ' : ''}${5 + (tree.data?.extraFilters?.length || 0) + (tree.data?.extraScripts?.length || 0)} ${t('steps_label')} · ${t('tree_one')} ${tree.id}`;
 
         button.append(title, status);
 
@@ -135,10 +136,10 @@ export function renderTreeList() {
 
         const runStatus = editor.runResults?.[tree.id] ?? 'idle';
         const runLabels = {
-            idle:    `${CONFIG.labels.run.idle}`,
-            running: `${CONFIG.labels.run.running}`,
-            success: `${CONFIG.labels.run.success}`,
-            error:   `${CONFIG.labels.run.error}`
+            idle:    t('run_idle'),
+            running: t('run_running'),
+            success: t('run_success'),
+            error:   t('run_error')
         };
         btnRun.textContent = runLabels[runStatus];
         btnRun.classList.add(`pm-run-${runStatus}`);
@@ -148,8 +149,8 @@ export function renderTreeList() {
         btnDelete.type = 'button';
         btnDelete.className = 'pm-sidebar-btn pm-tree-entry-danger';
         btnDelete.textContent = '×';
-        btnDelete.title = 'Pipeline löschen';
-        btnDelete.setAttribute('aria-label', `Baum ${tree.name} löschen`);
+        btnDelete.title = t('ui_delete_pipeline');
+        btnDelete.setAttribute('aria-label', t('delete_tree', tree.name));
 
         actions.append(btnRun, btnDelete);
         div.append(button, actions);
@@ -226,7 +227,7 @@ function deleteTree(treeId) {
 
     // Nutzerbestätigung einholen, bevor der Eintrag unwiderruflich entfernt wird
     const tree = editor.pipelineTrees[index];
-    if (!confirm(`Pipeline "${tree.name}" wirklich löschen?`)) return;
+    if (!confirm(t('delete_confirm', tree.name))) return;
 
     editor.pipelineTrees.splice(index, 1);
 

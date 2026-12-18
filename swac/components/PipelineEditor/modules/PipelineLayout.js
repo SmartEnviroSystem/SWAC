@@ -1,3 +1,4 @@
+import { t } from './PipelineI18n.js';
 import { GRAPH_CONFIG } from "../config/PipelineGraphConfig.js";
 
 let editor = null;
@@ -15,7 +16,7 @@ export function setupEditorExpansion() {
     editor.expandButton = editor.$('vmExpand');
     editor.expandLabel = editor.$('vmExpandLabel');
     editor.editorCard = editor.root.querySelector(
-        '.pm-card[aria-label="Pipeline-Editor"]'
+        '.pm-card[data-pm-editor]'
     );
 
     // Ohne Button oder Editor-Karte können keine Listener registriert werden
@@ -85,17 +86,17 @@ export function setEditorExpanded(expanded) {
 
     editor.expandButton.setAttribute(
         'aria-label',
-        expanded ? 'Editor verkleinern' : 'Editor vergrößern'
+        expanded ? t('ui_collapse_editor') : t('ui_expand_editor')
     );
 
     editor.expandButton.title = expanded
-        ? 'Editor verkleinern'
-        : 'Editor vergrößern';
+        ? t('ui_collapse_editor')
+        : t('ui_expand_editor');
 
     if (editor.expandLabel) {
         editor.expandLabel.textContent = expanded
-            ? '⛶ Ansicht verkleinern'
-            : '⛶ Ansicht vergrößern';
+            ? t('ui_collapse_view')
+            : t('btn_expand_view');
     }
 
     // VisualModel nach Größenänderung neu zeichnen.

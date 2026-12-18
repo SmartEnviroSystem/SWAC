@@ -1,3 +1,4 @@
+import { t, periodLabel } from './PipelineI18n.js';
 import { CONFIG } from '../config/PipelineConfig.js';
 import * as treeManager from './PipelineTreeManager.js';
 import {GRAPH_CONFIG} from "../config/PipelineGraphConfig.js";
@@ -19,28 +20,28 @@ export function renderFlow() {
     const p = editor.pipeline || {};
 
     // 1. Vorschauen für die einzelnen Schritte aktualisieren
-    editor.$('sourcePreview').textContent = p.source || 'Bitte auswählen';
+    editor.$('sourcePreview').textContent = p.source || t('form_source_select');
 
     const filter = editor.getActiveFilterStep() || {};
     const filterState = filter.filter || {column: '', operator: 'gt', value: '', enabled: false};
     const filterCount = 1 + (p.extraFilters || []).length;
     editor.$('filterPreview').textContent = filterState.enabled
-        ? `${filterCount} Filter · ${filter.period} · ${filterState.column} ${displayOperator(filterState.operator)} ${filterState.value}`
-        : `${filterCount} Filter · Zeitraum: ${filter.period || ''}`;
+        ? `${filterCount} Filter · ${periodLabel(filter.period)} · ${filterState.column} ${displayOperator(filterState.operator)} ${filterState.value}`
+        : `${filterCount} Filter · ${t('period_label')}: ${periodLabel(filter.period || '')}`;
 
     const cons = p.consolidation || {};
     editor.$('consolidationPreview').textContent = cons.configured
         ? `${cons.source_a} + ${cons.source_b} · ${displayMode(cons.matching_mode)}`
-        : 'Noch nicht konfiguriert';
+        : t('node_consolidation_default');
 
     const activeScript = editor.getActiveScriptStep() || {};
     const scriptCount = 1 + (p.extraScripts || []).length;
-    editor.$('scriptPreview').textContent = `${scriptCount} ${scriptCount === 1 ? "Schritt" : "Schritte"} · ${activeScript.script || 'Bitte auswählen'}`;
+    editor.$('scriptPreview').textContent = `${scriptCount} ${scriptCount === 1 ? t('ui_step') : t('steps_label')} · ${activeScript.script || t('form_source_select')}`;
 
     const targetConfig = p.targetConfig || {format: 'table', writeMode: 'replace'};
     editor.$('targetPreview').textContent = p.target
         ? `${p.target} · ${targetConfig.format || 'table'} · ${targetConfig.writeMode || 'replace'}`
-        : 'Bitte eingeben';
+        : t('ui_enter_a_value');
 
     // 2. Aktive Nodes / UI-Zustand markieren
     editor.root.querySelectorAll('.pm-node').forEach(node => {
@@ -53,13 +54,13 @@ export function renderFlow() {
 
     if (tree) {
         editor.$('pipelineLabel').textContent =
-            `${tree.name}${tree.isDraft ? ' · Entwurf' : ''} · ${trees.length} ${trees.length === 1 ? 'Baum' : 'Bäume'}`;
+            `${tree.name}${tree.isDraft ? t('ui_draft') : ''} · ${trees.length} ${trees.length === 1 ? t('tree_one') : t('tree_plural')}`;
     }
 
     const currentStepLabel = editor.$('currentStep');
     if (currentStepLabel) {
         currentStepLabel.textContent =
-            'Ausgewählter Baustein: ' + (editor.labels?.[editor.currentStep] || '');
+            t('selected_block') + t('node_' + editor.currentStep);
     }
 
 
@@ -76,7 +77,7 @@ export function renderFlow() {
 
         const message = editor.$('visualModelMessage');
         if (message) {
-            message.textContent = `Baumansicht konnte nicht gezeichnet werden: ${error.message}. Details siehe F12 → Console.`;
+            message.textContent = t('draw_error', error.message);
             message.hidden = false;
         }
     }
@@ -153,7 +154,7 @@ export function renderVisualTree() {
         group.add(new K.Text({
             x: 10, y: 35, width: nodeWidth - 20, height: 24,
             text: state === 'error'
-                ? (editor.runState?.errorMessage || 'Fehler')
+                ? (editor.runState?.errorMessage || t('ui_error'))
                 : String(subtitle || ''),
             fontSize: 10.5,
             fill: state === 'error' ? '#9b1c2c' : '#697d91',
@@ -164,7 +165,7 @@ export function renderVisualTree() {
         if (state === 'error') {
             group.add(new K.Text({
                 x: nodeWidth - 62, y: 11, width: 52,
-                text: '✕ Fehler', fontSize: 11, fontStyle: 'bold',
+                text: t('ui_error_detail'), fontSize: 11, fontStyle: 'bold',
                 fill: '#c0283a', align: 'right', listening: false
             }));
         }
@@ -199,19 +200,19 @@ export function renderVisualTree() {
 
         vm.layer.add(new K.Text({
             x: base, y: 28, width: nodeWidth * 2 + 12,
-            text: `${tree.name}${tree.isDraft ? ' · Entwurf' : ''}`,
+            text: `${tree.name}${tree.isDraft ? t('ui_draft') : ''}`,
             fill: tree.id === editor.activeTreeId ? '#1769aa' : '#465d75',
             fontStyle: 'bold', fontSize: 16, listening: false
         }));
         node(tree, hasB ? leftX : centralX, baseY, 'source', 0,
-            hasB ? 'Quelle A' : 'Quelle', p.source || 'Keine Tabelle gewählt');
+            hasB ? t('source_a') : t('node_source'), p.source || t('no_table_selected'));
         arrow(center(hasB ? leftX : centralX), baseY + nodeHeight, center(centralX), consY);
         if (hasB) {
-            node(tree, rightX, baseY, 'consolidation', 0, 'Quelle B', con.source_b);
+            node(tree, rightX, baseY, 'consolidation', 0, t('source_b'), con.source_b);
             arrow(center(rightX), baseY + nodeHeight, center(centralX), consY);
         }
-        node(tree, centralX, consY, 'consolidation', 0, 'Konsolidierung',
-            con.configured ? `${displayMode(con.matching_mode)} · ${con.tolerance_seconds} ${Number(con.tolerance_seconds) === 1 ? "Sekunde" : "Sekunden"}` : 'Noch nicht konfiguriert');
+        node(tree, centralX, consY, 'consolidation', 0, t('node_consolidation'),
+            con.configured ? `${displayMode(con.matching_mode)} · ${con.tolerance_seconds} ${Number(con.tolerance_seconds) === 1 ? t('ui_second') : t('ui_seconds')}` : t('node_consolidation_default'));
 
         let priorY = consY;
         let position = 2;
@@ -219,22 +220,22 @@ export function renderVisualTree() {
             const y = baseY + interval * position++;
             arrow(center(centralX), priorY + nodeHeight, center(centralX), y);
             const detail = item.filter?.enabled
-                ? `${item.period} · ${item.filter.column} ${displayOperator(item.filter.operator)} ${item.filter.value}`
-                : `Zeitraum: ${item.period || CONFIG.defaults.period}`;
+                ? `${periodLabel(item.period)} · ${item.filter.column} ${displayOperator(item.filter.operator)} ${item.filter.value}`
+                : `${t('period_label')}: ${periodLabel(item.period || CONFIG.defaults.period)}`;
             node(tree, centralX, y, 'filter', i, `Filter ${i + 1}`, detail);
             priorY = y;
         });
         scriptSteps.forEach((item, i) => {
             const y = baseY + interval * position++;
             arrow(center(centralX), priorY + nodeHeight, center(centralX), y);
-            node(tree, centralX, y, 'script', i, `Skript / Job ${i + 1}`,
-                item.scriptType === 'job' ? `Job: ${item.script || 'Bitte wählen'}`
-                    : item.script ? 'Skript konfiguriert' : 'Bitte auswählen');
+            node(tree, centralX, y, 'script', i, `${t('node_script')} ${i + 1}`,
+                item.scriptType === 'job' ? `Job: ${item.script || t('ui_please_select')}`
+                    : item.script ? t('ui_script_configured') : t('form_source_select'));
             priorY = y;
         });
         const targetY = baseY + interval * position;
         arrow(center(centralX), priorY + nodeHeight, center(centralX), targetY);
-        node(tree, centralX, targetY, 'target', 0, 'Ziel', p.target || 'Kein Ziel gewählt');
+        node(tree, centralX, targetY, 'target', 0, t('node_target'), p.target || t('no_target_selected'));
     });
     vm.stage.draggable(true);
 
@@ -256,8 +257,8 @@ export function renderVisualTree() {
 }
 function displayMode(mode) {
     return ({
-        intersection: 'Schnittmenge',
-        union: 'Vereinigungsmenge'
+        intersection: t('ui_intersection'),
+        union: t('ui_union')
     })[mode] ?? mode;
 }
 

@@ -1,3 +1,4 @@
+import { showText, t } from './PipelineI18n.js';
 import {CONFIG, url as apiUrl} from '../config/PipelineConfig.js';
 
 let editor = null;
@@ -22,14 +23,14 @@ export function updateSourceOptions() {
 
     // 1. Zustand ermitteln
     if (editor.tablesError) {
-        message = 'Tabellen konnten nicht geladen werden';
+        message = t('form_source_error');
     } else if (editor.availableTables === null) {
-        message = 'Tabellen werden geladen ...';
+        message = t('form_source_loading');
     } else if (!editor.availableTables.length) {
-        message = 'Keine Tabellen gefunden';
+        message = t('form_source_empty');
     } else {
         isDisabled = false;
-        message = 'Bitte auswählen';
+        message = t('form_source_select');
     }
 
     // 2. Dropdown-Zustand und Standard-Option setzen
@@ -48,10 +49,10 @@ export function updateSourceOptions() {
     const help = editor.$('sourceHelp');
     if (help) {
         help.textContent = editor.tablesError
-            ? 'SmartData-API nicht erreichbar. Prüfe Payara und die Browser-Konsole.'
+            ? t('tables_err_msg')
             : editor.availableTables === null
-                ? 'Die Tabellen werden aus SmartData geladen.'
-                : `Echte Tabellen aus dem Schema ${CONFIG.storage}.`;
+                ? t('form_source_help')
+                : t('schema_tables', CONFIG.storage);
     }
 }
 
@@ -111,14 +112,14 @@ export function updateConsolidationTableOptions() {
 
     // 1. Status einmalig für beide Dropdowns ermitteln
     if (editor.tablesError) {
-        message = 'SmartData nicht erreichbar';
+        message = t('smartdata_unreachable');
     } else if (tables === null) {
-        message = 'Tabellen werden geladen ...';
+        message = t('form_source_loading');
     } else if (!tables.length) {
-        message = 'Keine Tabellen vorhanden';
+        message = t('tables_empty');
     } else {
         isDisabled = false;
-        message = 'Bitte Tabelle auswählen';
+        message = t('table_select_default');
     }
 
     // 2. Beide Select-Elemente in einer Schleife befüllen
@@ -160,7 +161,7 @@ export async function loadAvailableTables() {
 
         const json = await response.json();
         if (!Array.isArray(json?.list)) {
-            throw new Error('Unerwartetes Antwortformat der SmartData-API');
+            throw new Error(t('ui_unexpected_response_from_smartdata'));
         }
 
         editor.availableTables = [...new Set(
@@ -213,12 +214,12 @@ export async function loadConsolidationColumns(side, preferredColumn = '') {
     timeSelect.disabled = true;
 
     timeSelect.replaceChildren(
-        new Option(table ? 'Spalten werden geladen ...' : 'Zuerst Tabelle auswählen', '')
+        new Option(table ? t('columns_loading') : t('select_table_first'), '')
     );
 
     hint.textContent = table
-        ? `Lade Spalten für ${table} ...`
-        : 'Bitte zuerst eine Quelltabelle auswählen.';
+        ? t('loading_columns', table)
+        : t('select_table_hint');
 
     if (!table) return;
 
@@ -230,7 +231,7 @@ export async function loadConsolidationColumns(side, preferredColumn = '') {
 
         const data = await response.json();
         if (!Array.isArray(data?.attributes)) {
-            throw new Error('Spaltendefinition fehlt');
+            throw new Error(t('ui_missing_column_definition'));
         }
 
         // Race-Condition-Guard (Prüfung, ob der Request noch aktuell ist und das Element existiert)
@@ -257,7 +258,7 @@ export async function loadConsolidationColumns(side, preferredColumn = '') {
             a.name.localeCompare(b.name)
         );
 
-        timeSelect.replaceChildren(new Option('Zeitstempel-Spalte auswählen', ''));
+        timeSelect.replaceChildren(new Option(t('timestamp_select_default'), ''));
 
         sorted.forEach(item => {
             timeSelect.add(new Option(`${item.name} (${item.type})`, item.name));
@@ -271,8 +272,8 @@ export async function loadConsolidationColumns(side, preferredColumn = '') {
             .map(item => item.name);
 
         hint.textContent = candidates.length
-            ? `Mögliche Zeitspalten: ${candidates.join(', ')}. Datentyp prüfen.`
-            : 'Keine Timestamp-Spalte erkannt. Für dieses zeitbasierte Matching ist eine echte Zeitspalte nötig.';
+            ? t('time_candidates', candidates.join(', '))
+            : t('no_timestamp_detected');
     } catch (error) {
         if (
             requestNumber !== editor.consolidationRequestNumbers[side] ||
@@ -281,8 +282,8 @@ export async function loadConsolidationColumns(side, preferredColumn = '') {
             return;
         }
 
-        timeSelect.replaceChildren(new Option('Spalten nicht verfügbar', ''));
-        hint.textContent = `SmartData-Spalten konnten nicht geladen werden: ${error.message}`;
+        timeSelect.replaceChildren(new Option(t('columns_unavailable'), ''));
+        showText(hint, 'columns_failed', error.message);
 
         console.error('PipelineEditor: Konsolidierungs-Spalten konnten nicht geladen werden:', error);
     }
@@ -404,14 +405,14 @@ export function updateJobOptions() {
 
     // 2. Zustand ermitteln (Guard Clauses / Variablen-Zuweisung)
     if (editor.jobsError) {
-        message = 'Jobs konnten nicht geladen werden';
+        message = t('jobs_load_err');
     } else if (editor.availableJobs === null) {
-        message = 'Jobs werden geladen ...';
+        message = t('jobs_loading');
     } else if (!editor.availableJobs.length) {
-        message = 'Keine Jobs gefunden';
+        message = t('jobs_empty');
     } else {
         isDisabled = false;
-        message = 'Bitte Job auswählen';
+        message = t('job_select_default');
     }
 
     // 3. Dropdown-Status und Standard-Option setzen
@@ -435,10 +436,10 @@ export function updateJobOptions() {
 
     if (help) {
         help.textContent = editor.jobsError
-            ? 'SmartData nicht erreichbar. Payara und Browser-Konsole prüfen.'
+            ? t('jobs_err_msg')
             : editor.availableJobs === null
-                ? 'Bestehende Jobs werden aus SmartData geladen.'
-                : `${editor.availableJobs.length} vorhandene Jobs aus SmartData. Auswahl führt keinen Job aus.`;
+                ? t('jobs_loading_msg')
+                : t('jobs_total', editor.availableJobs.length);
     }
 
     // Job Details anzeigen
@@ -469,45 +470,45 @@ export function renderJobDetails() {
     };
 
     // 1. Grundlegende Job-Infos
-    appendJobField(details, 'Action / Job-Art', job.action || 'Keine Angabe');
-    appendJobField(details, 'Beschreibung', job.desc || 'Keine Beschreibung vorhanden');
-    appendJobText(details, `Status: ${job.active ? 'aktiv' : 'inaktiv'} · Job-ID: ${job.id}`);
+    appendJobField(details, t('job_action_label'), job.action || t('none'));
+    appendJobField(details, t('new_script_desc'), job.desc || t('no_desc'));
+    appendJobText(details, `Status: ${job.active ? t('active_status') : t('inactive_status')} · Job-ID: ${job.id}`);
 
     // 2. Job-Parameter Sektion
-    addHeading('Gespeicherte Job-Parameter (nur lesbar)');
+    addHeading(t('job_params_heading'));
     if (editor.jobParamsError) {
-        appendJobText(details, 'Die Job-Parameter konnten nicht geladen werden.');
+        appendJobText(details, t('job_params_err'));
     } else if (editor.jobParams === null) {
-        appendJobText(details, 'Job-Parameter werden geladen ...');
+        appendJobText(details, t('job_params_loading'));
     } else {
         const params = editor.jobParams.filter(p => String(p.datajob_id) === String(job.id));
-        if (!params.length) appendJobText(details, 'Für diesen Job sind keine Parameter gespeichert.');
+        if (!params.length) appendJobText(details, t('job_params_empty'));
 
         params.forEach(p => appendJobField(
             details,
-            `${p.key || 'Parameter'} (${p.type || 'unbekannter Typ'})`,
+            `${p.key || t('script_param_label')} (${p.type || t('unknown_type')})`,
             p.value
         ));
     }
 
     // 3. Action-Beschreibung Sektion
-    addHeading('Action-Beschreibung (SmartDataJobs)');
+    addHeading(t('action_desc_heading'));
     if (editor.actionDescriptionsError) {
-        appendJobText(details, 'getActionsDescription konnte nicht geladen werden.');
+        appendJobText(details, t('action_desc_err'));
     } else if (editor.actionDescriptions === null) {
-        appendJobText(details, 'Action-Beschreibungen werden geladen ...');
+        appendJobText(details, t('action_desc_loading'));
     } else {
         const cleanName = str => String(str || '').replace(/Action$/i, '').toLowerCase();
         const action = editor.actionDescriptions.find(item => cleanName(item.name) === cleanName(job.action));
 
         if (!action) {
-            appendJobText(details, `Für "${job.action || 'unbekannt'}" liefert getActionsDescription derzeit keine Beschreibung.`);
+            appendJobText(details, t('no_description', job.action || t('unknown_label')));
         } else {
-            appendJobText(details, `Dokumentierte Action: ${action.name}`);
+            appendJobText(details, t('action_name', action.name));
 
             (action.params || []).forEach(p => {
-                const mandatory = p.optional === false ? 'Pflichtfeld' : 'optional';
-                const dataType = p.type ? ` · Typ: ${p.type}` : '';
+                const mandatory = p.optional === false ? t('mandatory') : 'optional';
+                const dataType = p.type ? ` · ${t('type_label')}: ${p.type}` : '';
                 appendJobText(details, `${p.name}: ${mandatory}${dataType}${p.description ? ' — ' + p.description : ''}`);
             });
         }
@@ -558,7 +559,7 @@ export function appendJobField(container, label, value) {
     // Element einmalig erstellen (Entweder textarea oder input)
     const field = document.createElement(isMultiline ? 'textarea' : 'input');
     field.readOnly = true;
-    field.value = isSensitive ? '[Wert aus Sicherheitsgründen ausgeblendet]' : valueString;
+    field.value = isSensitive ? t('hidden_value') : valueString;
 
     // Spezifische Eigenschaften je nach Typ setzen
     if (isMultiline) {

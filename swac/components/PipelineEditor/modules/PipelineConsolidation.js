@@ -1,3 +1,4 @@
+import { showText, t } from './PipelineI18n.js';
 import { CONFIG, url as apiUrl } from '../config/PipelineConfig.js';
 
 // Read-only preview. The executable JobRunner implementation is separate.
@@ -8,18 +9,18 @@ const SAMPLE_ROWS = 5;
 // Preserve PostgreSQL's microsecond resolution (within JS safe-integer range).
 function timeKey(value) {
     if (value == null) return null;
-    if (typeof value !== 'string') throw new Error('Zeitstempel muss ein ISO-Datum sein.');
+    if (typeof value !== 'string') throw new Error(t('ui_the_timestamp_must_be_an_iso'));
     const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:?\d{2})?$/.exec(value);
-    if (!m) throw new Error(`Nicht unterstütztes Zeitstempelformat: ${value}`);
+    if (!m) throw new Error(t('unsupported_time', value));
     const milliseconds = Date.parse(`${m[1]}T${m[2]}${m[4] || 'Z'}`);
     const key = milliseconds * 1000 + Number((m[3] || '').padEnd(6, '0'));
-    if (!Number.isSafeInteger(key)) throw new Error(`Ungültiger Zeitstempel: ${value}`);
+    if (!Number.isSafeInteger(key)) throw new Error(t('invalid_time', value));
     return key;
 }
 
 function entries(rows, column) {
     return rows.map((row, index) => {
-        if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('Ungültiger Datensatz.');
+        if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error(t('ui_invalid_record'));
         return { row, index, time: timeKey(row[column]) };
     });
 }
@@ -47,7 +48,7 @@ export function consolidateRows(rowsA, rowsB, config, accept = null) {
     const { timestamp_column_a, timestamp_column_b, matching_mode, tolerance_seconds } = config;
     if (!CONFIG.matchingModes.includes(matching_mode) || !Number.isInteger(tolerance_seconds)
         || tolerance_seconds < CONFIG.limits.toleranceMin || tolerance_seconds > CONFIG.limits.toleranceMax) {
-        throw new Error('Ungültiger Matching-Modus oder Toleranz.');
+        throw new Error(t('ui_invalid_matching_mode_or_tolerance'));
     }
     const aRows = entries(rowsA, timestamp_column_a);
     const bRows = entries(rowsB, timestamp_column_b);
@@ -99,8 +100,8 @@ export async function fetchRows(table, signal) {
     });
     if (!response.ok) throw new Error(`SmartData HTTP ${response.status} (${table})`);
     const data = await response.json();
-    if (!Array.isArray(data.records)) throw new Error(`Keine Datensätze in Antwort (${table}).`);
-    if (data.records.length > MAX_ROWS) throw new Error(`Vorschau begrenzt auf ${MAX_ROWS} Datensätze pro Quelle. Kleinere Tabelle wählen.`);
+    if (!Array.isArray(data.records)) throw new Error(t('missing_records', table));
+    if (data.records.length > MAX_ROWS) throw new Error(t('preview_limit', MAX_ROWS));
     return data.records;
 }
 
@@ -122,7 +123,7 @@ export function previewRows(pipeline, config) {
 
     if (!saved || saved.key !== signature(config)) {
         throw new Error(
-            'Bitte zuerst die Konsolidierung testen und übernehmen.'
+            t('ui_test_and_apply_consolidation_first')
         );
     }
 
@@ -162,12 +163,12 @@ export function setupConsolidationPreview(editor) {
             if (error) throw new Error(error);
             const types = ['a', 'b'].map(side => String(editor.consolidationColumns[side].find(
                 c => c.name === config[`timestamp_column_${side}`]).type).toLowerCase());
-            if (types.some(t => !/timestamp|datetime/.test(t))) throw new Error('Vorschau benötigt zwei Timestamp-Spalten.');
+            if (types.some(t => !/timestamp|datetime/.test(t))) throw new Error(t('ui_the_preview_requires_two_timestamp_columns'));
             const zoned = t => /timestamptz|with time zone/.test(t);
-            if (zoned(types[0]) !== zoned(types[1])) throw new Error('Zeitspalten mit und ohne Zeitzone nicht mischen.');
+            if (zoned(types[0]) !== zoned(types[1])) throw new Error(t('ui_do_not_mix_timestamps_with_and'));
             pending = new AbortController();
             button.disabled = true;
-            status.textContent = 'Lade beide Quellen aus SmartData ...';
+            showText(status, 'ui_loading_both_sources_from_smartdata');
             const [a, b] = await Promise.all([fetchRows(config.source_a, pending.signal), fetchRows(config.source_b, pending.signal)]);
             if (!stillCurrent()) return;
             const rows = [];
@@ -178,21 +179,19 @@ export function setupConsolidationPreview(editor) {
             });
 
             if (rows.length !== result.total) {
-                throw new Error('Konsolidierung unvollstaendig.');
+                throw new Error(t('ui_incomplete_consolidation'));
             }
 
             previews.set(pipeline, {
                 key: signature(config),
                 rows: rows
             });
-            status.textContent = `A: ${a.length}, B: ${b.length} geladene Datensätze. `
-                + `${result.matched} passende A-Zeilen, ${result.unmatchedA} ohne Partner, ${result.unmatchedB} ungenutzte B-Zeilen. `
-                + `${result.total} Ergebniszeilen (aus den geladenen Daten). Keine Daten gespeichert.`;
+            showText(status, 'con_summary', a.length, b.length, result.matched, result.unmatchedA, result.unmatchedB, result.total);
             output.textContent = JSON.stringify(result.samples, null, 2);
             output.hidden = false;
             return true;
         } catch (error) {
-            if (stillCurrent()) status.textContent = `Konsolidierungstest fehlgeschlagen: ${error.message}`;
+            if (stillCurrent()) showText(status, 'con_error', error.message);
         } finally {
             if (stillCurrent()) {
                 pending?.abort();
