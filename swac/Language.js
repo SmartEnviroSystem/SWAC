@@ -269,7 +269,6 @@ export default class Language {
         }
 
         // Seitensprachdateien direkt auf Root-Ebene einhängen
-        console.log('TEST objectname', objectname);
         if (objectname === 'page') {
 
             Object.assign(
@@ -296,8 +295,6 @@ export default class Language {
         if (lang === this.activeLang) {
             this.dict = this.availLangs[lang];
         }
-
-        console.log('TEST dict', this.dict);
     }
 
     /**
@@ -344,11 +341,9 @@ export default class Language {
         Msg.flow('Language', 'translateTexts()');
         // Translate texts
         let allblocks = elem.querySelectorAll("[swac_lang]");
-        console.log('TEST allblocks', allblocks);
         for (let block of allblocks) {
             let langWordId = block.getAttribute('swac_lang');
             let translation = this.getTranslationForId(langWordId);
-            console.log('TEST translation >' + langWordId + '<', translation);
             if (translation) {
                 block.innerHTML = translation;
             }
