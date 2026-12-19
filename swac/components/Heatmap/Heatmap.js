@@ -1,4 +1,4 @@
-import Present from '../Present/Present.js?ver=15.12.2026.1';
+import Present from '../Present/Present.js';
 import SWAC from '../../swac.js';
 import defaultLabels from './langs/en.js';
 
