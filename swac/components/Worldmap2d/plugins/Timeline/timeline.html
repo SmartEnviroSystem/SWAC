@@ -45,6 +45,7 @@
         <a href="" class="swac_worldmap2d_playBtn uk-icon-button" uk-icon="play" uk-tooltip="Worldmap2d_Timeline.play"></a>
         <a href="" class="swac_worldmap2d_prevBtn uk-icon-button swac_dontdisplay" uk-icon="chevron-left" uk-tooltip="Worldmap2d_Timeline.prev"></a>
         <a href="" class="swac_worldmap2d_nextBtn uk-icon-button swac_dontdisplay" uk-icon="chevron-right" uk-tooltip="Worldmap2d_Timeline.next"></a>
+        <a href="" class="swac_worldmap2d_rangeBtn uk-icon-button swac_dontdisplay" uk-icon="calendar" uk-tooltip="Worldmap2d_Timeline.range"></a>
         <span class="swac_worldmap2d_timeline_startTS" swac_lang_format="datetime"></span>
     </span>
     <input class="swac_worldmap2d_timeline_progress" type="range" value="0" step="any">
@@ -52,4 +53,12 @@
         <span class="swac_worldmap2d_timeline_endTS" swac_lang_format="datetime"></span>
         <a href="" class="swac_worldmap2d_downloadBtn uk-icon-button" uk-icon="download" uk-tooltip="Worldmap2d_Timeline.download"></a>
     </span>
+    <div class="swac_worldmap2d_timeline_range swac_dontdisplay">
+        <label><span swac_lang="Worldmap2d_Timeline.rangestart">Start</span>
+            <input class="swac_worldmap2d_timeline_rangestart uk-input uk-form-small" type="datetime-local"></label>
+        <label><span swac_lang="Worldmap2d_Timeline.rangeend">End</span>
+            <input class="swac_worldmap2d_timeline_rangeend uk-input uk-form-small" type="datetime-local"></label>
+        <button class="swac_worldmap2d_timeline_rangeapply uk-button uk-button-primary uk-button-small" swac_lang="Worldmap2d_Timeline.rangeapply">Apply</button>
+        <button class="swac_worldmap2d_timeline_rangeall uk-button uk-button-default uk-button-small" swac_lang="Worldmap2d_Timeline.rangeall">Show all</button>
+    </div>
 </div>

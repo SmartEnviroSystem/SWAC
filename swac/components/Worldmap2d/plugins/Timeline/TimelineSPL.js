@@ -82,6 +82,14 @@ export default class TimelineSPL extends Plugin {
         if (!options.loadTimepoints)
             this.options.loadTimepoints = false;
 
+        this.desc.opts[8] = {
+            name: "rangeSelect",
+            desc: "If true the user can limit the timeline to a time range (e.g. one day) with a button at the timeline. Start and end can only be chosen within the time range with data. A button restores the whole time range.",
+            example: true
+        };
+        if (!options.rangeSelect)
+            this.options.rangeSelect = false;
+
         this.desc.funcs[0] = {
             name: 'loadTimepoint',
             desc: 'Loads the data of the available timepoint next to the given date. Needs the option loadTimepoints.',
@@ -104,6 +112,26 @@ export default class TimelineSPL extends Plugin {
                 }
             ]
         };
+        this.desc.funcs[2] = {
+            name: 'setTimeRange',
+            desc: 'Limits the timeline to the given time range. Start and end are limited to the time range with data.',
+            params: [
+                {
+                    name: 'start',
+                    desc: 'Start of the time range',
+                    type: 'Date'
+                },
+                {
+                    name: 'end',
+                    desc: 'End of the time range',
+                    type: 'Date'
+                }
+            ]
+        };
+        this.desc.funcs[3] = {
+            name: 'resetTimeRange',
+            desc: 'Shows the whole time range again'
+        };
 
         this.desc.events[0] = {
             name: 'swac_REQUESTOR_ID_timepoint_shown',
@@ -124,6 +152,9 @@ export default class TimelineSPL extends Plugin {
         this.chosenTimepoint = null; // Last chosen timepoint, its data may still be loading
         this.loadNo = 0; // Number of the last started loading
         this.timepointNotice = null; // Notice shown when another timepoint than the entered one is shown
+        // Attributes for option rangeSelect
+        this.fullBounds = {start: this.options.startTS, end: this.options.endTS}; // Whole time range of the timeline
+        this.selectedRange = null; // Time range chosen by the user {start: Date, end: Date}
     }
 
     init() {
@@ -158,6 +189,8 @@ export default class TimelineSPL extends Plugin {
             }
             let downlBtn = this.requestor.parent.querySelector('.swac_worldmap2d_downloadBtn');
             downlBtn.addEventListener('click', this.onClickDownload.bind(this));
+            if (this.options.rangeSelect)
+                this.initRangeSelect(timelineElem);
 
             // Set initial values of the timeline
             this.updateTimeline();
@@ -211,18 +244,32 @@ export default class TimelineSPL extends Plugin {
         bounds = bounds.filter(curBounds => curBounds);
         if (bounds.length === 0)
             return;
-        if (!this.configured.startTS)
-            this.options.startTS = new Date(Math.min(...bounds.map(curBounds => curBounds.start.getTime())));
-        if (!this.configured.endTS)
-            this.options.endTS = new Date(Math.max(...bounds.map(curBounds => curBounds.end.getTime())));
+        this.fullBounds = {
+            start: this.configured.startTS ? this.fullBounds.start
+                    : new Date(Math.min(...bounds.map(curBounds => curBounds.start.getTime()))),
+            end: this.configured.endTS ? this.fullBounds.end
+                    : new Date(Math.max(...bounds.map(curBounds => curBounds.end.getTime())))
+        };
+        this.updateBounds();
+    }
+
+    /**
+     * Shows the chosen time range or, if there is none, the whole time range on the timeline
+     */
+    updateBounds() {
+        let bounds = this.selectedRange || this.fullBounds;
+        this.options.startTS = bounds.start;
+        this.options.endTS = bounds.end;
         // The default of one day is too large, when the data covers only a short time
-        let seconds = (this.options.endTS.getTime() - this.options.startTS.getTime()) / 1000;
+        let seconds = (this.fullBounds.end.getTime() - this.fullBounds.start.getTime()) / 1000;
         for (let curOption of ['animationStepSize', 'animationTimeRange']) {
-            if (!this.configured[curOption] && seconds < this.options[curOption] * 10)
-                this.options[curOption] = Math.max(1, seconds / 100);
+            if (!this.configured[curOption])
+                this.options[curOption] = seconds < 60 * 60 * 24 * 10 ? Math.max(1, seconds / 100) : 60 * 60 * 24;
         }
         this.updateTimeline();
         this.percentStep = this.calculateStepSizePercentage();
+        let rangeBtn = this.requestor.parent?.querySelector('.swac_worldmap2d_rangeBtn');
+        rangeBtn?.classList.toggle('swac_worldmap2d_rangeactive', this.selectedRange !== null);
     }
 
     /**
@@ -235,16 +282,13 @@ export default class TimelineSPL extends Plugin {
         let setDate = Model.getSetDate(set, this.options.tsAttr);
 
         // When loading single timepoints the timeline covers all available timepoints
-        if (setDate && !this.options.loadTimepoints) {
-            if (setDate < this.options.startTS) {
-                this.options.startTS = setDate;
-                this.updateTimeline();
-            }
-
-            if (setDate > this.options.endTS) {
-                this.options.endTS = setDate;
-                this.updateTimeline();
-            }
+        if (setDate && !this.options.loadTimepoints
+                && (setDate < this.fullBounds.start || setDate > this.fullBounds.end)) {
+            this.fullBounds = {
+                start: setDate < this.fullBounds.start ? setDate : this.fullBounds.start,
+                end: setDate > this.fullBounds.end ? setDate : this.fullBounds.end
+            };
+            this.updateBounds();
         }
 
         // A set can have a marker, an area around its location or both
@@ -324,18 +368,31 @@ export default class TimelineSPL extends Plugin {
         let timepoint = this.findNearestTimepoint(date.getTime() / 1000);
         if (timepoint === null || Math.floor(timepoint / 60) === Math.floor(date.getTime() / 60000))
             return;
-        let first = this.timepoints[0];
-        let last = this.timepoints[this.timepoints.length - 1];
+        let timepoints = this.getRangeTimepoints();
+        let first = timepoints[0];
+        let last = timepoints[timepoints.length - 1];
         let outside = date.getTime() / 1000 < first || date.getTime() / 1000 >= last + 60;
         let dict = SWAC.lang.dict.Worldmap2d_Timeline || {};
-        let msg = outside
-                ? (dict.outofrange || 'There is no data for {requested}. Data is only available from {first} to {last}. Showing the next timepoint with data: {shown}.')
-                : (dict.othertimepoint || 'There is no data for {requested}. Showing the next timepoint with data: {shown}.');
+        let msg;
+        if (outside && this.selectedRange)
+            msg = dict.outofselection || 'There is no data for {requested} in the chosen time range from {first} to {last}. Showing the next timepoint with data: {shown}.';
+        else if (outside)
+            msg = dict.outofrange || 'There is no data for {requested}. Data is only available from {first} to {last}. Showing the next timepoint with data: {shown}.';
+        else
+            msg = dict.othertimepoint || 'There is no data for {requested}. Showing the next timepoint with data: {shown}.';
         msg = msg.replace('{requested}', this.formatLocalDate(date))
                 .replace('{shown}', this.formatLocalDate(new Date(timepoint * 1000)))
                 .replace('{first}', this.formatLocalDate(new Date(first * 1000)))
                 .replace('{last}', this.formatLocalDate(new Date(last * 1000)));
-        // Only the newest notice is shown, also when the input changes quickly
+        this.showNotice(msg);
+    }
+
+    /**
+     * Shows a notice to the user. Only the newest notice is shown, also when the input changes quickly.
+     *
+     * @param {String} msg Text of the notice
+     */
+    showNotice(msg) {
         if (this.timepointNotice)
             this.timepointNotice.close(false);
         this.timepointNotice = UIkit.notification({
@@ -344,6 +401,122 @@ export default class TimelineSPL extends Plugin {
             pos: 'top-center',
             timeout: 8000
         });
+    }
+
+    /**
+     * Prepares the button and the inputs for choosing a time range
+     *
+     * @param {DOMElement} timelineElem Element of the timeline
+     */
+    initRangeSelect(timelineElem) {
+        let rangeBtn = timelineElem.querySelector('.swac_worldmap2d_rangeBtn');
+        let rangeElem = timelineElem.querySelector('.swac_worldmap2d_timeline_range');
+        rangeBtn.classList.remove('swac_dontdisplay');
+        // Clicks in the range selection do not change the shown time
+        rangeElem.addEventListener('click', (evt) => evt.stopPropagation());
+        L.DomEvent.disableScrollPropagation(rangeElem);
+        rangeBtn.addEventListener('click', (evt) => {
+            evt.preventDefault();
+            evt.stopPropagation();
+            if (rangeElem.classList.toggle('swac_dontdisplay'))
+                return;
+            // Start and end can only be chosen within the time range with data
+            for (let [inputClass, date] of [['rangestart', this.options.startTS], ['rangeend', this.options.endTS]]) {
+                let input = rangeElem.querySelector('.swac_worldmap2d_timeline_' + inputClass);
+                input.min = this.formatDate(this.fullBounds.start).slice(0, -3);
+                input.max = this.formatDate(this.fullBounds.end).slice(0, -3);
+                input.value = this.formatDate(date).slice(0, -3);
+            }
+        });
+        rangeElem.querySelector('.swac_worldmap2d_timeline_rangeapply').addEventListener('click', (evt) => {
+            evt.preventDefault();
+            let start = new Date(rangeElem.querySelector('.swac_worldmap2d_timeline_rangestart').value);
+            let end = new Date(rangeElem.querySelector('.swac_worldmap2d_timeline_rangeend').value);
+            if (this.setTimeRange(start, end))
+                rangeElem.classList.add('swac_dontdisplay');
+        });
+        rangeElem.querySelector('.swac_worldmap2d_timeline_rangeall').addEventListener('click', (evt) => {
+            evt.preventDefault();
+            this.resetTimeRange();
+            rangeElem.classList.add('swac_dontdisplay');
+        });
+    }
+
+    /**
+     * Limits the timeline to the given time range. Start and end are limited
+     * to the time range with data.
+     *
+     * @param {Date} start Start of the time range
+     * @param {Date} end End of the time range
+     * @returns {Boolean} true if the time range is used, false if it is not valid
+     */
+    setTimeRange(start, end) {
+        let dict = SWAC.lang.dict.Worldmap2d_Timeline || {};
+        if (isNaN(start.getTime()) || isNaN(end.getTime()) || start >= end) {
+            this.showNotice((dict.rangeinvalid || 'Please choose a start before the end, between {first} and {last}.')
+                    .replace('{first}', this.formatLocalDate(this.fullBounds.start))
+                    .replace('{last}', this.formatLocalDate(this.fullBounds.end)));
+            return false;
+        }
+        // The inputs have only minutes, so the whole end minute belongs to the time range
+        let lastMs = end.getTime() + 59999;
+        let range;
+        if (this.options.loadTimepoints) {
+            // The timeline goes from the first to the last timepoint within the time range
+            let timepoints = this.timepoints.filter(curTimepoint =>
+                curTimepoint * 1000 >= start.getTime() && curTimepoint * 1000 <= lastMs);
+            if (timepoints.length > 0)
+                range = {start: new Date(timepoints[0] * 1000), end: new Date(timepoints[timepoints.length - 1] * 1000)};
+        } else {
+            range = {
+                start: new Date(Math.max(start.getTime(), this.fullBounds.start.getTime())),
+                end: lastMs >= this.fullBounds.end.getTime() ? this.fullBounds.end : end
+            };
+            if (range.start >= range.end)
+                range = null;
+        }
+        if (!range) {
+            this.showNotice((dict.rangeempty || 'There is no data from {start} to {end}.')
+                    .replace('{start}', this.formatLocalDate(start))
+                    .replace('{end}', this.formatLocalDate(end)));
+            return false;
+        }
+        this.selectedRange = range;
+        this.showRange();
+        return true;
+    }
+
+    /**
+     * Shows the whole time range again
+     */
+    resetTimeRange() {
+        this.selectedRange = null;
+        this.showRange();
+    }
+
+    /**
+     * Shows the chosen time range on the timeline. If the shown time is outside
+     * the time range, the nearest time within is shown.
+     */
+    showRange() {
+        this.updateBounds();
+        if (this.options.loadTimepoints) {
+            if (this.chosenTimepoint === null)
+                return;
+            let timepoint = this.findNearestTimepoint(this.chosenTimepoint);
+            if (timepoint !== null && timepoint !== this.chosenTimepoint)
+                this.loadTimepoint(new Date(timepoint * 1000));
+            else
+                this.showTimepoint(this.chosenTimepoint);
+            return;
+        }
+        if (!this.shownDate) {
+            this.updateTimepointer(this.options.startTS);
+            return;
+        }
+        let date = new Date(Math.min(Math.max(this.shownDate.getTime(), this.options.startTS.getTime()), this.options.endTS.getTime()));
+        this.showDataFrom(date);
+        this.updateTimepointer(date);
     }
 
     /**
@@ -652,8 +825,8 @@ export default class TimelineSPL extends Plugin {
         let timepoints = new Set();
         for (let curSet of sets) {
             let date = Model.getSetDate(curSet, tsAttr);
-            if (!date || (this.configured.startTS && date < this.options.startTS)
-                    || (this.configured.endTS && date > this.options.endTS))
+            if (!date || (this.configured.startTS && date < this.fullBounds.start)
+                    || (this.configured.endTS && date > this.fullBounds.end))
                 continue;
             timepoints.add(this.toTimepoint(date));
         }
@@ -783,14 +956,14 @@ export default class TimelineSPL extends Plugin {
     }
 
     /**
-     * Finds the available timepoint next to the given time
+     * Finds the available timepoint next to the given time, within the chosen time range
      *
      * @param {Number} seconds Time in seconds
      * @returns {Number} Timepoint in seconds or null if there is none
      */
     findNearestTimepoint(seconds) {
         let nearest = null;
-        for (let curTimepoint of this.timepoints) {
+        for (let curTimepoint of this.getRangeTimepoints()) {
             if (nearest === null || Math.abs(curTimepoint - seconds) < Math.abs(nearest - seconds))
                 nearest = curTimepoint;
         }
@@ -798,16 +971,29 @@ export default class TimelineSPL extends Plugin {
     }
 
     /**
-     * Finds the timepoint before or after the last chosen timepoint
+     * Finds the timepoint before or after the last chosen timepoint, within the chosen time range
      *
      * @param {Number} direction 1 for the next, -1 for the previous timepoint
      * @returns {Number} Timepoint in seconds or null if there is none
      */
     findNeighbourTimepoint(direction) {
-        let candidates = this.timepoints.filter(curTimepoint => (curTimepoint - this.chosenTimepoint) * direction > 0);
+        let candidates = this.getRangeTimepoints().filter(curTimepoint => (curTimepoint - this.chosenTimepoint) * direction > 0);
         if (candidates.length === 0)
             return null;
         return direction > 0 ? candidates[0] : candidates[candidates.length - 1];
+    }
+
+    /**
+     * Gets the available timepoints within the chosen time range
+     *
+     * @returns {Number[]} Timepoints in seconds, in ascending order
+     */
+    getRangeTimepoints() {
+        if (!this.selectedRange)
+            return this.timepoints;
+        let start = this.selectedRange.start.getTime() / 1000;
+        let end = this.selectedRange.end.getTime() / 1000;
+        return this.timepoints.filter(curTimepoint => curTimepoint >= start && curTimepoint <= end);
     }
 
     /**
