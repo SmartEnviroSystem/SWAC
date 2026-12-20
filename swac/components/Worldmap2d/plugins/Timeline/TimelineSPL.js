@@ -62,7 +62,7 @@ export default class TimelineSPL extends Plugin {
 
         this.desc.opts[5] = {
             name: "animationSpeed",
-            desc: "Milliseconds after that should the next animation step performed"
+            desc: "Milliseconds after that should the next animation step performed. When loading timepoints, the minimum time a timepoint is shown while playing. The user can change the speed at the timeline."
         };
         if (!options.animationSpeed)
             this.options.animationSpeed = 1000;
@@ -76,7 +76,7 @@ export default class TimelineSPL extends Plugin {
 
         this.desc.opts[7] = {
             name: "loadTimepoints",
-            desc: "If true only the data of the chosen timepoint is loaded from the datasource of the map and replaces the data shown before. Use this for data with many datasets per timepoint (e.g. raster data). If there is no data for the chosen time, the nearest available timepoint is shown. Buttons for the previous and the next available timepoint are shown instead of the play button. At start the map should load the datasets of one timepoint (e.g. WHERE order=ts,DESC AND size=4489). The datasource must support the parameter unique (like SmartData) or deliver all datasets (like json files). Timepoints are distinguished by seconds.",
+            desc: "If true only the data of the chosen timepoint is loaded from the datasource of the map and replaces the data shown before. Use this for data with many datasets per timepoint (e.g. raster data). If there is no data for the chosen time, the nearest available timepoint is shown. Buttons for the previous and the next available timepoint are shown. Playing shows the available timepoints one after another, the next timepoint is loaded in advance (see cacheSize). At start the map should load the datasets of one timepoint (e.g. WHERE order=ts,DESC AND size=4489). The datasource must support the parameter unique (like SmartData) or deliver all datasets (like json files). Timepoints are distinguished by seconds.",
             example: true
         };
         if (!options.loadTimepoints)
@@ -89,6 +89,20 @@ export default class TimelineSPL extends Plugin {
         };
         if (!options.rangeSelect)
             this.options.rangeSelect = false;
+
+        this.desc.opts[9] = {
+            name: "animationSpeeds",
+            desc: "Speeds in milliseconds per animation step the user can choose from. The option animationSpeed is chosen at start."
+        };
+        if (!options.animationSpeeds)
+            this.options.animationSpeeds = [250, 500, 1000, 2000, 5000];
+
+        this.desc.opts[10] = {
+            name: "cacheSize",
+            desc: "Number of timepoints whose data is kept after loading, so that it is not loaded again (e.g. when going back). At least 2, because the next timepoints are loaded in advance while playing. Needs the option loadTimepoints."
+        };
+        if (!options.cacheSize)
+            this.options.cacheSize = 10;
 
         this.desc.funcs[0] = {
             name: 'loadTimepoint',
@@ -132,6 +146,14 @@ export default class TimelineSPL extends Plugin {
             name: 'resetTimeRange',
             desc: 'Shows the whole time range again'
         };
+        this.desc.funcs[4] = {
+            name: 'startPlaying',
+            desc: 'Starts playing the timeline. When loading timepoints, the available timepoints are shown one after another until the end of the time range.'
+        };
+        this.desc.funcs[5] = {
+            name: 'stopPlaying',
+            desc: 'Pauses playing the timeline'
+        };
 
         this.desc.events[0] = {
             name: 'swac_REQUESTOR_ID_timepoint_shown',
@@ -155,6 +177,10 @@ export default class TimelineSPL extends Plugin {
         // Attributes for option rangeSelect
         this.fullBounds = {start: this.options.startTS, end: this.options.endTS}; // Whole time range of the timeline
         this.selectedRange = null; // Time range chosen by the user {start: Date, end: Date}
+        // Attributes for playing
+        this.playing = false;
+        this.playNo = 0; // Number of the last started playback
+        this.cache = new Map(); // key = timepoint, value = Promise with the sets, in the order of use
     }
 
     init() {
@@ -170,13 +196,15 @@ export default class TimelineSPL extends Plugin {
 
             // Register button action
             let playBtn = this.requestor.parent.querySelector('.swac_worldmap2d_playBtn');
+            playBtn.addEventListener('click', this.onTogglePlay.bind(this));
+            this.initSpeedSelect(timelineElem);
             if (this.options.loadTimepoints) {
-                playBtn.classList.add('swac_dontdisplay');
                 for (let [btnClass, direction] of [['prevBtn', -1], ['nextBtn', 1]]) {
                     let btn = timelineElem.querySelector('.swac_worldmap2d_' + btnClass);
                     btn.classList.remove('swac_dontdisplay');
                     btn.addEventListener('click', (evt) => {
                         evt.preventDefault();
+                        this.stopPlaying();
                         this.loadNeighbourTimepoint(direction);
                     });
                 }
@@ -184,7 +212,6 @@ export default class TimelineSPL extends Plugin {
                 timelineElem.querySelector('.swac_worldmap2d_timeline_progress').addEventListener('change', this.onClickTimeline.bind(this));
                 this.updateNavigation();
             } else {
-                playBtn.addEventListener('click', this.onTogglePlay.bind(this));
                 timelineElem.addEventListener('click', this.onClickTimeline.bind(this));
             }
             let downlBtn = this.requestor.parent.querySelector('.swac_worldmap2d_downloadBtn');
@@ -315,6 +342,8 @@ export default class TimelineSPL extends Plugin {
      * When timeline was clicked
      */
     onClickTimeline(evt) {
+        if (this.options.loadTimepoints)
+            this.stopPlaying();
         this.showDataFrom(this.calcDateFromTimeline());
     }
 
@@ -323,20 +352,114 @@ export default class TimelineSPL extends Plugin {
      */
     onTogglePlay(evt) {
         evt.preventDefault();
+        if (this.playing) {
+            this.stopPlaying();
+            return;
+        }
         let timelineElem = this.requestor.parent.querySelector('.swac_worldmap2d_timeline_progress');
         // Reset to start if animation was completed
-        if (parseFloat(timelineElem.value) >= 100) {
+        if (!this.options.loadTimepoints && parseFloat(timelineElem.value) >= 100)
             timelineElem.value = 0;
-            clearInterval(this.interval);
-            this.interval = false;
-        }
+        this.startPlaying();
+    }
 
-        if (!this.interval) {
-            this.interval = setInterval(this.playNextStep.bind(this), this.options.animationSpeed);
-        } else {
+    /**
+     * Starts playing the timeline
+     */
+    startPlaying() {
+        if (this.playing)
+            return;
+        if (this.options.loadTimepoints) {
+            this.playTimepoints();
+            return;
+        }
+        this.interval = setInterval(this.playNextStep.bind(this), this.options.animationSpeed);
+        this.setPlaying(true);
+    }
+
+    /**
+     * Pauses playing the timeline
+     */
+    stopPlaying() {
+        if (this.interval) {
             clearInterval(this.interval);
             this.interval = false;
         }
+        // A running playback of timepoints ends at its next step
+        this.playNo++;
+        this.setPlaying(false);
+    }
+
+    /**
+     * Shows the state of the playback at the play button
+     *
+     * @param {Boolean} playing true while playing
+     */
+    setPlaying(playing) {
+        this.playing = playing;
+        let playBtn = this.requestor.parent.querySelector('.swac_worldmap2d_playBtn');
+        playBtn.querySelector('.swac_worldmap2d_playIcon').classList.toggle('swac_dontdisplay', playing);
+        playBtn.querySelector('.swac_worldmap2d_pauseIcon').classList.toggle('swac_dontdisplay', !playing);
+    }
+
+    /**
+     * Fills the selection of the speed for playing
+     *
+     * @param {DOMElement} timelineElem Element of the timeline
+     */
+    initSpeedSelect(timelineElem) {
+        let speedElem = timelineElem.querySelector('.swac_worldmap2d_timeline_speed');
+        let speeds = Array.from(new Set(this.options.animationSpeeds.concat(this.options.animationSpeed))).sort((a, b) => a - b);
+        for (let curSpeed of speeds) {
+            let optElem = document.createElement('option');
+            optElem.value = curSpeed;
+            optElem.textContent = (curSpeed / 1000).toLocaleString(SWAC.lang.activeLang || undefined) + ' s';
+            optElem.selected = curSpeed === this.options.animationSpeed;
+            speedElem.appendChild(optElem);
+        }
+        // Choosing the speed does not change the shown time
+        speedElem.addEventListener('click', (evt) => evt.stopPropagation());
+        speedElem.addEventListener('change', () => {
+            this.options.animationSpeed = parseInt(speedElem.value);
+            // Playing timepoints uses the new speed at the next step, the interval has to be restarted
+            if (this.interval) {
+                clearInterval(this.interval);
+                this.interval = setInterval(this.playNextStep.bind(this), this.options.animationSpeed);
+            }
+        });
+    }
+
+    /**
+     * Plays the available timepoints within the time range one after another.
+     * Gaps in the data are skipped. The next timepoints are loaded in advance,
+     * if the next one has not arrived in time, the playback waits for it.
+     */
+    async playTimepoints() {
+        let playNo = ++this.playNo;
+        this.setPlaying(true);
+        // Start again at the beginning, when the end is reached
+        let timepoints = this.getRangeTimepoints();
+        if (this.findNeighbourTimepoint(1) === null && timepoints.length > 1)
+            await this.loadTimepoint(new Date(timepoints[0] * 1000));
+        while (this.playNo === playNo) {
+            let next = this.findNeighbourTimepoint(1);
+            // The playback stops at the end of the time range
+            if (next === null)
+                break;
+            let nextData = this.fetchTimepoint(next).catch(() => null);
+            let afterNext = this.findNeighbourTimepoint(1, next);
+            if (afterNext !== null)
+                this.fetchTimepoint(afterNext).catch(() => null);
+            await Promise.all([nextData, new Promise(resolve => setTimeout(resolve, this.options.animationSpeed))]);
+            if (this.playNo !== playNo)
+                return;
+            await this.loadTimepoint(new Date(next * 1000));
+            // Loading failed or another timepoint was chosen
+            if (this.shownTimepoint !== next)
+                break;
+        }
+        if (this.playNo === playNo)
+            this.setPlaying(false);
     }
 
     /**
@@ -350,8 +473,10 @@ export default class TimelineSPL extends Plugin {
         // Input is incomplete
         if (isNaN(date.getTime()))
             return;
-        if (this.options.loadTimepoints)
+        if (this.options.loadTimepoints) {
+            this.stopPlaying();
             this.notifyOtherTimepoint(date);
+        }
         this.showDataFrom(date);
         if (!this.options.loadTimepoints)
             this.updateTimepointer(date);
@@ -499,6 +624,7 @@ export default class TimelineSPL extends Plugin {
      * the time range, the nearest time within is shown.
      */
     showRange() {
+        this.stopPlaying();
         this.updateBounds();
         if (this.options.loadTimepoints) {
             if (this.chosenTimepoint === null)
@@ -540,8 +666,7 @@ export default class TimelineSPL extends Plugin {
         let newval = parseFloat(timelineElem.value) + this.percentStep;
         // Stop at 100%
         if (newval >= 100) {
-            clearInterval(this.interval);
-            this.interval = false;
+            this.stopPlaying();
             newval = 100;
         }
         timelineElem.value = newval;
@@ -784,6 +909,9 @@ export default class TimelineSPL extends Plugin {
                     + this.options.tsAttr + '<. The timeline can not be used.', this.requestor);
             return;
         }
+        // Data of another datasource is not used any more
+        this.stopPlaying();
+        this.cache.clear();
         this.useTimeBounds([loaded]);
         this.chosenTimepoint = this.toTimepoint(loaded.end);
         // If more than one timepoint was loaded, only the newest should be shown
@@ -854,18 +982,11 @@ export default class TimelineSPL extends Plugin {
 
         this.setLoading(true);
         try {
-            let tsAttr = this.options.tsAttr;
-            let sets = await Model.loadSets(this.createRequest({}, [tsAttr + ',bt,'
-                        + this.formatDate(new Date(timepoint * 1000)) + ','
-                        + this.formatDate(new Date((timepoint + 1) * 1000))]));
+            let sets = await this.fetchTimepoint(timepoint);
             // Another timepoint was chosen in the meantime
             if (loadNo !== this.loadNo)
                 return;
-            // Check again, because sources like static files ignore filters
-            this.replaceSets(sets.filter(curSet => {
-                let setDate = Model.getSetDate(curSet, tsAttr);
-                return setDate && this.toTimepoint(setDate) === timepoint;
-            }));
+            this.replaceSets(sets);
             this.shownTimepoint = timepoint;
             this.notifyTimepointShown();
         } catch (err) {
@@ -879,6 +1000,59 @@ export default class TimelineSPL extends Plugin {
         }
         this.setLoading(false);
         this.showTimepoint(this.chosenTimepoint);
+    }
+
+    /**
+     * Gets the data of a timepoint. The data of the last used timepoints is kept
+     * (option cacheSize), so that it is not loaded again.
+     *
+     * @param {Number} timepoint Timepoint in seconds
+     * @returns {Promise<Object[]>} Promise that resolves to the sets of the timepoint
+     */
+    fetchTimepoint(timepoint) {
+        let promise = this.cache.get(timepoint);
+        if (promise) {
+            // Used most recently
+            this.cache.delete(timepoint);
+        } else {
+            promise = this.requestTimepoint(timepoint);
+            // Failed loadings are not kept
+            promise.catch(() => {
+                if (this.cache.get(timepoint) === promise)
+                    this.cache.delete(timepoint);
+            });
+        }
+        this.cache.set(timepoint, promise);
+        // Forget the timepoints used longest ago
+        while (this.cache.size > Math.max(2, this.options.cacheSize))
+            this.cache.delete(this.cache.keys().next().value);
+        return promise;
+    }
+
+    /**
+     * Loads the data of a timepoint from the datasource
+     *
+     * @param {Number} timepoint Timepoint in seconds
+     * @returns {Promise<Object[]>} Promise that resolves to the sets of the timepoint
+     */
+    async requestTimepoint(timepoint) {
+        let tsAttr = this.options.tsAttr;
+        let sets = await Model.loadSets(this.createRequest({}, [tsAttr + ',bt,'
+                    + this.formatDate(new Date(timepoint * 1000)) + ','
+                    + this.formatDate(new Date((timepoint + 1) * 1000))]));
+        // Check again, because sources like static files ignore filters
+        return sets.filter(curSet => {
+            let setDate = Model.getSetDate(curSet, tsAttr);
+            return setDate && this.toTimepoint(setDate) === timepoint;
+        }).map(curSet => {
+            // Keep only the values, the map creates new datasets from them every time they are shown
+            let values = {};
+            for (let curAttr in curSet) {
+                if (!curAttr.startsWith('swac_'))
+                    values[curAttr] = curSet[curAttr];
+            }
+            return values;
+        });
     }
 
     /**
@@ -974,10 +1148,11 @@ export default class TimelineSPL extends Plugin {
      * Finds the timepoint before or after the last chosen timepoint, within the chosen time range
      *
      * @param {Number} direction 1 for the next, -1 for the previous timepoint
+     * @param {Number} from Timepoint in seconds to start from, default is the last chosen timepoint
      * @returns {Number} Timepoint in seconds or null if there is none
      */
-    findNeighbourTimepoint(direction) {
-        let candidates = this.getRangeTimepoints().filter(curTimepoint => (curTimepoint - this.chosenTimepoint) * direction > 0);
+    findNeighbourTimepoint(direction, from = this.chosenTimepoint) {
+        let candidates = this.getRangeTimepoints().filter(curTimepoint => (curTimepoint - from) * direction > 0);
         if (candidates.length === 0)
             return null;
         return direction > 0 ? candidates[0] : candidates[candidates.length - 1];

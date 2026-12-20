@@ -1,5 +1,6 @@
 var Worldmap2d_timeline_en = {
-    play: 'Play',
+    play: 'Play / Pause',
+    speed: 'Time each timepoint is shown while playing',
     prev: 'Previous timepoint',
     next: 'Next timepoint',
     loading: 'Loading data',

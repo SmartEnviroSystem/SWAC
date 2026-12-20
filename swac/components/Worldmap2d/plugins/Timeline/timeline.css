@@ -49,6 +49,12 @@ input[type=range]::-moz-range-track {
     overflow: hidden;
 }
 
+/* Choice of the speed for playing */
+.swac_worldmap2d_timeline_speed.uk-select {
+    width: auto;
+    vertical-align: middle;
+}
+
 /* Choice of a time range, above the timeline */
 .swac_worldmap2d_timeline_range {
     position: absolute;

@@ -42,10 +42,11 @@
 </div>
 <div class="swac_worldmap2d_timeline">
     <span>
-        <a href="" class="swac_worldmap2d_playBtn uk-icon-button" uk-icon="play" uk-tooltip="Worldmap2d_Timeline.play"></a>
+        <a href="" class="swac_worldmap2d_playBtn uk-icon-button" uk-tooltip="Worldmap2d_Timeline.play"><span class="swac_worldmap2d_playIcon" uk-icon="play"></span><span class="swac_worldmap2d_pauseIcon uk-icon swac_dontdisplay"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect fill="none" stroke="#000" x="6.5" y="5.5" width="2" height="9"></rect><rect fill="none" stroke="#000" x="11.5" y="5.5" width="2" height="9"></rect></svg></span></a>
         <a href="" class="swac_worldmap2d_prevBtn uk-icon-button swac_dontdisplay" uk-icon="chevron-left" uk-tooltip="Worldmap2d_Timeline.prev"></a>
         <a href="" class="swac_worldmap2d_nextBtn uk-icon-button swac_dontdisplay" uk-icon="chevron-right" uk-tooltip="Worldmap2d_Timeline.next"></a>
         <a href="" class="swac_worldmap2d_rangeBtn uk-icon-button swac_dontdisplay" uk-icon="calendar" uk-tooltip="Worldmap2d_Timeline.range"></a>
+        <select class="swac_worldmap2d_timeline_speed uk-select uk-form-small" uk-tooltip="Worldmap2d_Timeline.speed"></select>
         <span class="swac_worldmap2d_timeline_startTS" swac_lang_format="datetime"></span>
     </span>
     <input class="swac_worldmap2d_timeline_progress" type="range" value="0" step="any">

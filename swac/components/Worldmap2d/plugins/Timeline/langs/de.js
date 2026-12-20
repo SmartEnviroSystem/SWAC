@@ -1,5 +1,6 @@
 var Worldmap2d_Timeline_de = {
-    play: 'Abspielen',
+    play: 'Abspielen / Pause',
+    speed: 'Anzeigedauer je Zeitpunkt beim Abspielen',
     prev: 'Vorheriger Zeitpunkt',
     next: 'Nächster Zeitpunkt',
     loading: 'Daten werden geladen',
