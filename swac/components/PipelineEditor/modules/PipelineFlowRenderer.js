@@ -25,22 +25,22 @@ export function renderFlow() {
     const filter = editor.getActiveFilterStep() || {};
     const filterState = filter.filter || {column: '', operator: 'gt', value: '', enabled: false};
     const filterCount = 1 + (p.extraFilters || []).length;
-    editor.$('filterPreview').textContent = filterState.enabled
+    editor.$('filterPreview').textContent = filterState.enabled && !filterState.periodOnly
         ? `${filterCount} Filter · ${periodLabel(filter.period)} · ${filterState.column} ${displayOperator(filterState.operator)} ${filterState.value}`
         : `${filterCount} Filter · ${t('period_label')}: ${periodLabel(filter.period || '')}`;
 
     const cons = p.consolidation || {};
     editor.$('consolidationPreview').textContent = cons.configured
-        ? `${cons.source_a} + ${cons.source_b} · ${displayMode(cons.matching_mode)}`
+        ? `${cons.source_a} + ${cons.source_b} · ${displayMode(cons)}`
         : t('node_consolidation_default');
 
     const activeScript = editor.getActiveScriptStep() || {};
     const scriptCount = 1 + (p.extraScripts || []).length;
     editor.$('scriptPreview').textContent = `${scriptCount} ${scriptCount === 1 ? t('ui_step') : t('steps_label')} · ${activeScript.script || t('form_source_select')}`;
 
-    const targetConfig = p.targetConfig || {format: 'table', writeMode: 'replace'};
+    const targetConfig = p.targetConfig || CONFIG.defaults.targetConfig;
     editor.$('targetPreview').textContent = p.target
-        ? `${p.target} · ${targetConfig.format || 'table'} · ${targetConfig.writeMode || 'replace'}`
+        ? `${p.target} · ${targetConfig.format || 'table'} · ${targetConfig.writeMode || CONFIG.defaults.targetConfig.writeMode}`
         : t('ui_enter_a_value');
 
     // 2. Aktive Nodes / UI-Zustand markieren
@@ -211,18 +211,21 @@ export function renderVisualTree() {
             node(tree, rightX, baseY, 'consolidation', 0, t('source_b'), con.source_b);
             arrow(center(rightX), baseY + nodeHeight, center(centralX), consY);
         }
+        const seconds = con.method === 'windows' ? con.cluster_seconds : con.tolerance_seconds;
         node(tree, centralX, consY, 'consolidation', 0, t('node_consolidation'),
-            con.configured ? `${displayMode(con.matching_mode)} · ${con.tolerance_seconds} ${Number(con.tolerance_seconds) === 1 ? t('ui_second') : t('ui_seconds')}` : t('node_consolidation_default'));
+            con.configured ? `${displayMode(con)} · ${seconds} ${Number(seconds) === 1 ? t('ui_second') : t('ui_seconds')}` : t('node_consolidation_default'));
 
         let priorY = consY;
         let position = 2;
         filterSteps.forEach((item, i) => {
             const y = baseY + interval * position++;
             arrow(center(centralX), priorY + nodeHeight, center(centralX), y);
-            const detail = item.filter?.enabled
+            const detail = con.configured && !item.filter?.enabled ? t('ui_no_filter_condition')
+                : item.filter?.enabled && !item.filter.periodOnly
                 ? `${periodLabel(item.period)} · ${item.filter.column} ${displayOperator(item.filter.operator)} ${item.filter.value}`
                 : `${t('period_label')}: ${periodLabel(item.period || CONFIG.defaults.period)}`;
-            node(tree, centralX, y, 'filter', i, `Filter ${i + 1}`, detail);
+            const join = con.configured && i > 0 ? (p.filterMode === 'or' ? ' ∨ ' : ' ∧ ') : '';
+            node(tree, centralX, y, 'filter', i, `${join}Filter ${i + 1}`, detail);
             priorY = y;
         });
         scriptSteps.forEach((item, i) => {
@@ -255,7 +258,9 @@ export function renderVisualTree() {
 
     vm.layer.batchDraw();
 }
-function displayMode(mode) {
+function displayMode(config) {
+    if (config.method === 'windows') return t('con_windows');
+    const mode = config.matching_mode;
     return ({
         intersection: t('ui_intersection'),
         union: t('ui_union')

@@ -59,6 +59,7 @@ export async function recordsFrom(targetUrl, fetchImpl = fetch) {
 }
 
 function extractCreatedId(result) {
+    if (Array.isArray(result) && result.length === 1) return assertPositiveInt(result[0]);
     if (typeof result === 'number' || typeof result === 'string') {
         return assertPositiveInt(result, 'created ID');
     }
@@ -141,7 +142,7 @@ export async function createEdgeRecord(payload, storage = CONFIG.storage, fetchI
 
 export async function updateEdgeRecord(edgeId, payload, storage = CONFIG.storage, fetchImpl = fetch) {
     const id = assertPositiveInt(edgeId, 'edge ID');
-    await requestSmartData(`${recordsBase(CONFIG.endpoints.edges, storage)}&filter=id,eq,${id}`, {
+    await requestSmartData(buildUrl(`${CONFIG.endpoints.records}/${CONFIG.endpoints.edges}`, String(id), storage), {
         method: 'PUT',
         body: { ...payload, id },
         fetchImpl
@@ -156,13 +157,33 @@ export async function updateEdgeRecord(edgeId, payload, storage = CONFIG.storage
 
 export async function deleteEdgeRecord(edgeId, storage = CONFIG.storage, fetchImpl = fetch) {
     const id = assertPositiveInt(edgeId, 'edge ID');
-    return requestSmartData(`${recordsBase(CONFIG.endpoints.edges, storage)}&filter=id,eq,${id}`, {
+    return requestSmartData(buildUrl(`${CONFIG.endpoints.records}/${CONFIG.endpoints.edges}`, String(id), storage), {
         method: 'DELETE',
         fetchImpl
     });
 }
 
 // --- Ausführungs-Logs (datajobs_log) ---
+
+// SmartData's equality filter binds UUIDs as strings. Match the run locally and
+// load only the requested action result, not historical payloads or job inputs.
+export async function pipelineRunOutcome(chainId, chainRunId, writerId, fetchImpl = fetch) {
+    const id = assertPositiveInt(chainId);
+    const base = recordsBase(CONFIG.endpoints.logs);
+    const fields = 'id,chainid,chainrunid,datajob_id,runstate,iserror,wastimeout';
+    const recent = await recordsFrom(`${base}&filter=chainid,eq,${id}&includes=${fields}&order=id,DESC&size=1000`, fetchImpl);
+    const logs = recent.filter(row => Number(row.chainid) === id && row.chainrunid === chainRunId);
+    const failed = logs.find(row => row.iserror || row.wastimeout || ['failed', 'error', 'timeout'].includes(row.runstate))
+        || logs.find(row => ['stopped', 'skipped'].includes(row.runstate));
+    const selected = failed || logs.find(row => Number(row.datajob_id) === writerId && row.runstate === 'finished');
+    let result = {};
+    if (selected) {
+        const rows = await recordsFrom(`${base}&filter=id,eq,${assertPositiveInt(selected.id)}&includes=id,chainrunid,result`, fetchImpl);
+        const value = rows.find(row => Number(row.id) === Number(selected.id) && row.chainrunid === chainRunId)?.result;
+        result = (typeof value === 'string' ? JSON.parse(value) : value) || {};
+    }
+    return {logs, failed, result};
+}
 
 export async function listPipelineLogs({ chainId, chainRunId, storage = CONFIG.storage } = {}, fetchImpl = fetch) {
     const filters = [];

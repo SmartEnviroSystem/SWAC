@@ -287,6 +287,42 @@ export function destination(tables, pipeline) {
     return target;
 }
 
+export async function checkResultTable(target, send = fetch) {
+    const schema = await send(
+        url(CONFIG.endpoints.collection, target),
+        { credentials: 'same-origin', cache: 'no-store', redirect: 'error' }
+    );
+
+    if (!schema.ok) {
+        throw new Error(t('ui_target_table_unavailable'));
+    }
+
+    const { attributes } = await schema.json();
+
+    const columns = new Map(
+        (attributes || []).map(a => [a.name, a.type])
+    );
+
+    const number =
+        /^(int[248]?|integer|smallint|bigint|bigserial|serial)$/i;
+
+    const text =
+        /^(text|varchar|character varying)([(][0-9]+[)])?$/i;
+
+    if (
+        columns.size !== keys.length + 1 ||
+        !number.test(columns.get('id')) ||
+        !keys.every(key =>
+            (key === 'row_no' ? number : text)
+                .test(columns.get(key))
+        )
+    ) {
+        throw new Error(
+            t('ui_the_target_table_does_not_match')
+        );
+    }
+}
+
 // Gefilterte Ergebnisse speichern
 
 export async function exportRows(
@@ -360,41 +396,7 @@ export async function exportRows(
         redirect: 'error'
     };
 
-    // Tabellenstruktur überprüfen
-
-    const schema = await send(
-        url(CONFIG.endpoints.collection, target),
-        options
-    );
-
-    if (!schema.ok) {
-        throw new Error(t('ui_target_table_unavailable'));
-    }
-
-    const { attributes } = await schema.json();
-
-    const columns = new Map(
-        (attributes || []).map(a => [a.name, a.type])
-    );
-
-    const number =
-        /^(int[248]?|integer|smallint|bigint|bigserial|serial)$/i;
-
-    const text =
-        /^(text|varchar|character varying)([(][0-9]+[)])?$/i;
-
-    if (
-        columns.size !== keys.length + 1 ||
-        !number.test(columns.get('id')) ||
-        !keys.every(key =>
-            (key === 'row_no' ? number : text)
-                .test(columns.get(key))
-        )
-    ) {
-        throw new Error(
-            t('ui_the_target_table_does_not_match')
-        );
-    }
+    await checkResultTable(target, send);
 
     // Benutzer vor dem Speichern fragen
 

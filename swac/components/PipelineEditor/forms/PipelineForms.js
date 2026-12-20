@@ -13,6 +13,13 @@ export const forms = {
                 </div>`,
 
     filter: `
+                <div class="pm-field" id="filterModeGroup" hidden>
+                  <label for="fieldFilterMode" swac_lang="PipelineEditor.filter_mode">Filter verknüpfen</label>
+                  <select id="fieldFilterMode">
+                    <option value="and" swac_lang="PipelineEditor.filter_and">UND</option>
+                    <option value="or" swac_lang="PipelineEditor.filter_or">ODER</option>
+                  </select>
+                </div>
                 <div class="pm-script-subheading" swac_lang="PipelineEditor.ui_time_range">Zeitraum</div>
 
                 <div class="pm-field">
@@ -76,11 +83,7 @@ export const forms = {
 
 
                 <p class="pm-field-help" swac_lang="PipelineEditor.ui_preview_this_numeric_condition_on_the">
-                  Numerische Vorschau der aktuellen Bedingung auf der
-                  Quelle oder nach der konfigurierten Konsolidierung
-                  (max. 10.000 Zeilen je Quelle).
-                  Ohne Zeitraum und weitere Filter.
-                  Bis zu fünf Beispieldatensätze werden angezeigt.
+                  Bei zwei Quellen berücksichtigt die Vorschau alle aktiven Filter mit ihren Zeiträumen. Bei einer Quelle prüft sie die aktuelle Bedingung.
                 </p>
 
                 <p id="filterPreviewStatus"
@@ -101,12 +104,8 @@ export const forms = {
                 <div id="filterExportPanel" hidden>
 
                   <p class="pm-field-help" swac_lang="PipelineEditor.ui_save_only_the_matches_from_this">
-                    Nur die Ergebnisse dieser Filtervorschau vor der Python-Verarbeitung speichern.
-                    Ohne Zeitraum, weitere Filter oder JobRunner.
-                    Jeder neue Export fügt Zeilen hinzu.
-                    Beide Quelldatensätze bleiben einschließlich
-                    ihrer Zeitstempel im JSON erhalten.
-                  </p>
+                  Die ausgewählten Zeilen direkt vor weiteren Jobs speichern. Jeder Export hängt die Zeilen erneut an.
+                </p>
 
                   <button type="button"
                           class="pm-btn"
@@ -122,16 +121,12 @@ export const forms = {
                 </div>
 
                 <span class="pm-field-help" swac_lang="PipelineEditor.ui_applying_the_settings_stores_the_configuration">
-                  Änderungen übernehmen speichert nur die Konfiguration
-                  im Browser. Die Vorschau ändert keine Daten.
-                  JobRunner-Anbindung folgt separat.
+                  Übernehmen aktualisiert den Entwurf. Speichere die Pipeline, damit die Filter für die Konsolidierung im Backend gelten.
                 </span>`,
 
     consolidation: `
                 <p class="pm-field-help pm-con-intro" swac_lang="PipelineEditor.form_con_intro">
-                  Zeitbasiertes Matching aus dem
-                  Datenkonsolidierungs-Mockup.
-                  Tabelle A wird mit dem Schritt „Quelle“ synchronisiert.
+                  Zwei Tabellen nach Zeitstempel abgleichen oder Messwerte in Zeitfenstern mitteln. Tabelle A entspricht der Auswahl im Schritt „Quelle“.
                 </p>
 
                 <div class="pm-field">
@@ -191,6 +186,18 @@ export const forms = {
                 </div>
 
                 <div class="pm-field">
+                  <label for="fieldConMethod" swac_lang="PipelineEditor.con_method">Verfahren</label>
+                  <select id="fieldConMethod">
+                    <option value="matching" swac_lang="PipelineEditor.con_matching">Zeitstempel-Matching</option>
+                    <option value="windows" swac_lang="PipelineEditor.con_windows">Zeitfenster mit Mittelwerten</option>
+                  </select>
+                </div>
+                <div class="pm-field" id="windowSettings" hidden>
+                  <label for="fieldConWindow" swac_lang="PipelineEditor.con_window_size">Fenstergröße in Sekunden</label>
+                  <input id="fieldConWindow" type="number" min="1" max="86400" step="1" value="30" required>
+                  <span class="pm-field-help" swac_lang="PipelineEditor.con_window_help">Mittelwerte je Quelle und Messspalte</span>
+                </div>
+                <div class="pm-field">
 
                   <label for="fieldConMode" swac_lang="PipelineEditor.form_con_mode">Matching-Modus</label>
 
@@ -221,25 +228,8 @@ export const forms = {
 
                 </div>
 
-                <div class="pm-field">
-
-                  <label for="fieldConTarget" swac_lang="PipelineEditor.form_con_target">
-                    Zieltabelle der Konsolidierung
-                  </label>
-
-                  <input id="fieldConTarget"
-                         type="text"
-                         required
-                         placeholder="consolidated_timeseries">
-
-                </div>
-
-
                 <p class="pm-field-help" swac_lang="PipelineEditor.ui_match_up_to_rows_per_source">
-                  Zeitliches Matching der geladenen Daten
-                  (max. 10.000 pro Quelle).
-                  Bis zu fünf Ergebnisbeispiele.
-                  Keine Speicherung, keine Filter und keine Job-Ausführung.
+                  SmartDataLyser verarbeitet bis zu 10.000 Zeilen je Quelle. Die Vorschau zeigt bis zu fünf Ergebnisse nach der Filterung.
                 </p>
 
                 <p id="consolidationPreviewStatus"
@@ -513,9 +503,7 @@ export const forms = {
                      id="createResultStatus"
                      role="status" data-pm-initial="PipelineEditor.ui_the_new_table_is_empty_apply">
 
-                    Die neue Tabelle ist zunächst leer.
-                    Danach Änderungen übernehmen und die
-                    Treffer im Filter speichern.
+                    Ziel übernehmen und Pipeline speichern. Beim Ausführen werden die Ergebnisse angehängt.
 
                   </p>
 
@@ -581,8 +569,8 @@ export const forms = {
                   </label>
 
                   <span class="pm-field-help" swac_lang="PipelineEditor.ui_these_output_settings_are_stored_locally">
-                    Diese Optionen werden vorerst nur lokal
-                    als Zielkonfiguration gespeichert.
+                    Für Konsolidierungen sind SmartData-Tabelle und Anhängen erforderlich.
+                    Die Zeitstempeloption bleibt lokal.
                   </span>
 
                 </div>`

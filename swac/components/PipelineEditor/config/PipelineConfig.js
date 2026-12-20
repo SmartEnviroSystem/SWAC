@@ -62,13 +62,12 @@ export const CONFIG = deepFreeze({
         scriptType: 'predefined',
         targetConfig: {
             format: 'table',
-            writeMode: 'replace',
+            writeMode: 'append',
             includeTimestamp: true
         },
         consolidation: {
             matching_mode: 'intersection',
-            tolerance_seconds: 30,
-            target_table: 'consolidated_timeseries'
+            tolerance_seconds: 30
         }
     },
 

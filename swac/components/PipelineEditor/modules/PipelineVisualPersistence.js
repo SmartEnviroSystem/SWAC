@@ -13,6 +13,9 @@ import {
     updatePipelineRecord
 } from "../backend/PipelineStorageClient.js";
 
+import { checkResultTable, destination } from './PipelineResultExport.js';
+import { resultFilter } from './PipelineConsolidation.js';
+import { assertIdle, configKeys, migratedReader, syncMatchingPipeline } from './PipelineMatchingJobs.js';
 import { prepareReadJob, syncDraftReadJob, READ_TEST_SIZE } from './PipelineReadJob.js';
 
 let editor = null;
@@ -90,6 +93,74 @@ async function syncJobChainEdges(chainId, jobIds) {
     }
 }
 
+export function matchingReady(tree, definition = tree.storedVisualBaseline?.definition) {
+    const data = tree.data;
+    const saved = definition?.visualModel?.data;
+    if (!data.consolidation?.configured || !tree.backendPipelineId || !data.consolidationWriterJobId
+            || Number(definition?.backend_pipeline_id) !== Number(tree.backendPipelineId)
+            || saved?.consolidationWriterJobId !== data.consolidationWriterJobId
+            || !saved.consolidation?.configured || !destination(editor.availableTables, saved)
+            || !destination(editor.availableTables, data) || data.target !== saved.target) return false;
+    if (Boolean(data.consolidation.filtersSaved) !== Boolean(saved.consolidation.filtersSaved)) return false;
+    try {
+        if (JSON.stringify(resultFilter(data)) !== JSON.stringify(resultFilter(saved))) return false;
+    } catch {
+        return false;
+    }
+    return configKeys.every(key => data.consolidation[key] === saved.consolidation?.[key])
+        && collectConfiguredJobIds(tree).join() === collectConfiguredJobIds({data: saved}).join();
+}
+
+export async function assertMatchingCurrent(tree) {
+    const latest = await getVisualDraftRecord(tree.storedVisualId);
+    if (!matchingReady(tree, latest.definition)) throw new Error(t('matching_save_first'));
+}
+
+async function persistMatchingTree(method, tree, name, snapshot, jobIds, status) {
+    const target = destination(editor.availableTables, snapshot);
+    if (!target || target.length > 63) throw new Error(t('matching_target_required'));
+    if (!window.confirm(t('matching_save', name, target))) return;
+
+    // Store an unlinked draft first. A conflict must stop us before changing job parameters.
+    const previousId = method === 'PUT' && snapshot.consolidationWriterJobId
+        ? Number(tree.backendPipelineId) : null;
+    if (editor.isRunning) throw new Error(t('matching_busy'));
+    resultFilter(snapshot);
+    await checkResultTable(target);
+    await assertIdle(previousId);
+    const readerId = method === 'PUT' ? await migratedReader(tree.storedVisualId) : null;
+    delete snapshot.consolidationWriterJobId;
+    const draft = await persistVisualRecord({
+        method, name, definition: buildVisualDefinition({data: snapshot}, editor.ownScripts || []),
+        id: tree.storedVisualId, baseline: tree.storedVisualBaseline
+    });
+    tree.storedVisualId = Number(draft.id);
+    tree.storedVisualBaseline = {name: draft.name, definition: draft.definition};
+    tree.isDraft = true;
+    tree.backendPipelineId = null;
+    delete tree.data.consolidationWriterJobId;
+
+    const {pipelineId, writer} = await syncMatchingPipeline({
+        draftId: tree.storedVisualId, backendPipelineId: previousId, name, readerId,
+        data: snapshot, intermediateJobIds: jobIds
+    });
+    snapshot.consolidationWriterJobId = writer;
+    snapshot.consolidation.filtersSaved = true;
+    const saved = await persistVisualRecord({
+        method: 'PUT', name, id: tree.storedVisualId, baseline: tree.storedVisualBaseline,
+        definition: buildVisualDefinition({data: snapshot}, editor.ownScripts || [], {backendPipelineId: pipelineId})
+    });
+    tree.name = saved.name;
+    tree.backendPipelineId = pipelineId;
+    tree.data.consolidationWriterJobId = writer;
+    tree.data.consolidation.filtersSaved = true;
+    tree.storedVisualBaseline = {name: saved.name, definition: saved.definition};
+    editor.renderFlow();
+    await editor.refreshStoredPipelines(`draft:${saved.id}`);
+    syncVisualPersistenceUi();
+    if (status) showText(status, 'matching_saved', pipelineId, target);
+}
+
 export async function persistVisualTree(method) {
     if (editor.visualPersistenceBusy) return;
 
@@ -115,7 +186,14 @@ export async function persistVisualTree(method) {
         }
         const snapshot = structuredClone(tree.data);
         const jobIds = collectConfiguredJobIds({ data: snapshot });
-        const autoRead = !jobIds.length && !tree.backendPipelineId;
+        if (snapshot.consolidation?.configured && (snapshot.target || snapshot.consolidationWriterJobId)) {
+            await persistMatchingTree(method, tree, name, snapshot, jobIds, status);
+            return;
+        }
+        if (snapshot.consolidationWriterJobId) throw new Error(t('matching_save_first'));
+        // A consolidation without a target can still be saved as a draft.
+        if (snapshot.consolidation?.configured) jobIds.length = 0;
+        const autoRead = !snapshot.consolidation?.configured && !jobIds.length && !tree.backendPipelineId;
         let readPlan = null;
         let readWarning = '';
         if (autoRead) {
@@ -138,7 +216,7 @@ export async function persistVisualTree(method) {
 
         if (status) showText(status, 'ui_saving_pipeline_in_smartdata');
 
-        let backendPipelineId = method === 'PUT' ? (Number(tree.backendPipelineId) || null) : null;
+        let backendPipelineId = method === 'PUT' && !snapshot.consolidation?.configured ? (Number(tree.backendPipelineId) || null) : null;
         let backendNote = '';
 
         if (jobIds.length > 0) {

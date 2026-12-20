@@ -3,7 +3,7 @@ import { destination, exportRows } from './PipelineResultExport.js';
 
 import { CONFIG, url as apiUrl } from '../config/PipelineConfig.js';
 
-import { previewRows } from './PipelineConsolidation.js';
+import { fetchConsolidation, resultFilter } from './PipelineConsolidation.js';
 
 // Unterstützte numerische Datentypen
 
@@ -194,11 +194,15 @@ export async function setupFilterPanel(
             ? pipeline.consolidation
             : null;
 
-    // NEU: JSON-Felder und konsolidierte Daten speichern
+    if (config) operator.querySelector('option[value="contains"]')?.remove();
+
+    // Numerische Felder des konsolidierten Ergebnisses
 
     const fields = new Map();
 
-    const combined = [];
+    const period = editor.$('fieldPeriod');
+    const mode = editor.$('fieldFilterMode');
+    let unfilteredCount = 0;
 
     const key = () => JSON.stringify([
         pipeline.source,
@@ -232,7 +236,7 @@ export async function setupFilterPanel(
         if (exportButton) exportButton.disabled = true;
     }
 
-    function prepareFilterExport(rows, chosen, op, raw) {
+    function prepareFilterExport(rows, filter) {
 
         clearFilterExport();
 
@@ -253,7 +257,7 @@ export async function setupFilterPanel(
         exportSnapshot = {
             rows: structuredClone(rows),
             config: structuredClone(config),
-            rule: `${chosen} ${op} ${raw}`,
+            rule: JSON.stringify(filter),
             batch: crypto.randomUUID(),
             target,
             source: pipeline.source,
@@ -373,7 +377,7 @@ export async function setupFilterPanel(
             ));
     }
 
-    for (const field of [column, operator, value]) {
+    for (const field of [column, operator, value, period, mode].filter(Boolean)) {
 
         field.addEventListener('input', resetPreview);
 
@@ -392,7 +396,7 @@ export async function setupFilterPanel(
         if (button.disabled) return false;
 
         // A numeric condition is optional.
-        if (!column.value) return true;
+        if (!column.value && !config) return true;
 
         const token = revision;
 
@@ -415,79 +419,23 @@ export async function setupFilterPanel(
 
             button.disabled = true;
 
-            // NEU: Filter direkt auf das
-            // konsolidierte JSON anwenden
-
             if (config) {
-
-                const field = fields.get(chosen);
-
-                if (
-                    !field ||
-                    !numericType.test(type) ||
-                    !Object.hasOwn(comparisons, op)
-                ) {
-                    throw new Error(
-                        t('ui_select_a_numeric_field_and_a')
-                    );
+                if (chosen && (!fields.has(chosen) || !Object.hasOwn(comparisons, op))) {
+                    throw new Error(t('ui_select_a_numeric_field_and_a'));
                 }
-
-                const threshold = numericValue(raw, type);
-
-                if (key() !== initial) {
-                    throw new Error(
-                        t('ui_source_changed_reopen_the_filter')
-                    );
-                }
-
-                // Alle konsolidierten Datensätze filtern
-
-                const rows = combined.filter(row => {
-
-                    const actual = field.reduce(
-                        (obj, part) =>
-                            obj != null &&
-                            Object.hasOwn(obj, part)
-                                ? obj[part]
-                                : undefined,
-                        row
-                    );
-
-                    // Fehlende Werte ignorieren
-
-                    if (!Number.isFinite(actual)) {
-                        return false;
-                    }
-
-                    if (
-                        Number.isInteger(actual) &&
-                        !Number.isSafeInteger(actual)
-                    ) {
-                        throw new Error(
-                            t('ui_number_outside_the_safe_range')
-                        );
-                    }
-
-                    return comparisons[op](
-                        actual,
-                        threshold
-                    );
-                });
-
-                prepareFilterExport(rows, chosen, op, raw);
-
-                // Anzahl der Treffer anzeigen
-
-                showText(status, 'filter_matches', rows.length, combined.length);
-
-                // Bis zu fünf Beispiele anzeigen
-
-                output.textContent = JSON.stringify(
-                    rows.slice(0, 5),
-                    null,
-                    2
-                );
-
+                const draft = structuredClone(pipeline);
+                const step = editor.currentFilterIndex === 0 ? draft : draft.extraFilters[editor.currentFilterIndex - 1];
+                draft.filterMode = mode.value;
+                step.period = period.value;
+                step.filter = chosen
+                    ? {enabled: true, column: chosen, operator: op, value: numericValue(raw, type)}
+                    : {enabled: period.value !== 'Alle Daten', periodOnly: true};
+                const filter = resultFilter(draft);
+                const data = await fetchConsolidation(config, filter, controller.signal);
+                if (!stillCurrent() || key() !== initial) return false;
+                if (filter.rules.length) prepareFilterExport(data.records, filter);
+                showText(status, 'filter_matches', data.records.length, data.unfilteredCount);
+                output.textContent = JSON.stringify(data.records.slice(0, 5), null, 2);
                 output.hidden = false;
                 return true;
             }
@@ -674,16 +622,11 @@ export async function setupFilterPanel(
         column.replaceChildren(emptyOption);
 
         if (config) {
-            const savedRows = previewRows(pipeline, config);
-
-            for (const row of savedRows) {
-                combined.push(row);
-            }
-
-            for (const row of combined) {
-
-                collectNumbers(row, [], fields);
-            }
+            // Discover columns independently of the current selection, even after reopening a draft.
+            const data = await fetchConsolidation(config, {mode: 'and', rules: []});
+            if (!current() || key() !== initial) return;
+            unfilteredCount = data.records.length;
+            for (const row of data.records) collectNumbers(row, [], fields);
 
             // NEU: Dropdown dynamisch mit JSON-Feldern füllen
 
@@ -759,7 +702,7 @@ export async function setupFilterPanel(
         // Information für den Benutzer
 
         if (!config) showText(help, 'columns_from', table);
-        else if (fields.size) showText(help, 'numeric_summary', combined.length);
+        else if (fields.size) showText(help, 'numeric_summary', unfilteredCount);
         else showText(help, 'ui_no_numeric_fields_in_the_result');
 
         resetPreview();
