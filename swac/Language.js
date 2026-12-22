@@ -645,6 +645,20 @@ export default class Language {
                 return dict;
             }
         }
+        // Fallback: Suche Schlüssel in allen Seitendictionaries
+        if (!id.includes('.')) {
+            for (let entry in this.dict) {
+
+                // Komponenten überspringen
+                if (typeof this.dict[entry] !== 'object')
+                    continue;
+
+                if (this.dict[entry][id]) {
+                    return this.dict[entry][id];
+                }
+            }
+        }
+
         return null;
     }
 
