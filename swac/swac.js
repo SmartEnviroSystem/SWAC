@@ -13,7 +13,7 @@ import Component from './Component.js';
 var SWAC = {
     desc: {
         name: 'core',
-        version: '20.08.2026.1'
+        version: '15.12.2026.1'
     },
     config: {},
     msgs: new Map(),

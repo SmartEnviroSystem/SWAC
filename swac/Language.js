@@ -35,118 +35,35 @@ export default class Language {
      */
     setActiveLang(lang) {
         this.activeLang = lang;
-
-        if (!this.availLangs[lang]) {
+        if (this.availLangs[lang]) {
+            this.dict = this.availLangs[lang];
+        } else {
             this.availLangs[lang] = {};
+            this.dict = this.availLangs[lang];
         }
-        this.dict = this.availLangs[lang];
 
+        // Load language files
         let thisRef = this;
-
-        // Core + Seitensprache laden
-        Promise.all([
-            this.loadTranslationFile('./langs/', 'core'),
-            this.loadPageTranslation()
-        ]).then(function () {
-
-            // Component-Sprachen laden
+        this.loadTranslationFile('./langs/', 'core').then(function () {
+            // Load translations for components if not loaded yet
             let loadProms = [];
             let forRequestors = [];
-
             for (let curRequestor of window.top.swac.translatedComps) {
                 loadProms.push(thisRef.loadComponentTranslation(curRequestor));
                 forRequestors.push(curRequestor);
             }
-
             Promise.all(loadProms).then(function () {
-
                 thisRef.translateAll(document);
-
                 let completeEvent = new CustomEvent('swac_lang_loaded', {
                     detail: {
                         lang: lang,
                         requestors: forRequestors
                     }
                 });
-
                 document.dispatchEvent(completeEvent);
             });
 
         });
-    }
-
-    /**
-     * Lädt die zur aktuellen Seite gehörende Sprachdatei.
-     *
-     * Beispiel:
-     * URL:
-     *   /blog/article.html
-     *
-     * Sprachdatei:
-     *   /langs/blog/article_de.js
-     */
-    loadPageTranslation(lang) {
-
-        if (!lang)
-            lang = this.activeLang;
-
-        let path = window.location.pathname;
-
-        // Zerlegen
-        let parts = path.split('/').filter(p => p.length > 0);
-
-        if (parts.length < 2)
-            return Promise.resolve();
-
-        // Projektname merken
-        let project = parts.shift();
-
-        // Dateiname
-        let filename = parts.pop();
-
-        // .html entfernen
-        filename = filename.replace(/\.[^.]+$/, '');
-
-        // "sites" entfernen
-        if (parts.length > 0 && parts[0] === 'sites') {
-            parts.shift();
-        }
-
-        let langFilePath =
-                '/' +
-                project +
-                '/langs/' +
-                (parts.length > 0 ? parts.join('/') + '/' : '') +
-                filename;
-
-        Msg.flow('Language', 'Loading page language file: ' + langFilePath);
-
-        let loadings = [];
-
-        // Standarddatei
-        loadings.push(
-                this.loadTranslationFile(
-                        langFilePath,
-                        filename,
-                        lang
-                        )
-                );
-
-        // Anwendungsfall-Override
-        if (SWAC.config.application) {
-
-            loadings.push(
-                    this.loadTranslationFile(
-                            langFilePath,
-                            filename,
-                            lang,
-                            SWAC.config.application
-                            ).catch(() => {
-            })
-                    );
-        }
-
-        return Promise.all(loadings);
     }
 
     /**
@@ -193,7 +110,7 @@ export default class Language {
      * @param {String} lang Language to load
      * @returns {Promise}
      */
-    loadTranslationFile(filepath, objectname, lang, application = null) {
+    loadTranslationFile(filepath, objectname, lang) {
         let thisRef = this;
         return new Promise((resolve, reject) => {
             if (!lang)
@@ -202,14 +119,7 @@ export default class Language {
             if (!filepath.endsWith('/')) {
                 filepath += '_';
             }
-
-            let filep = filepath + lang;
-
-            if (application) {
-                filep += '_' + application;
-            }
-
-            filep += '.js?vers=' + SWAC.desc.version;
+            let filep = filepath + lang + '.js?vers=' + SWAC.desc.version;
             if (this.loadedLngFiles.includes(filep)) {
                 resolve();
                 return;
@@ -219,12 +129,7 @@ export default class Language {
             import(filep).then(module => {
                 thisRef.loadedLngFiles.push(filep);
                 if (module.default) {
-                    thisRef.addTranslation(
-                            module.default,
-                            objectname,
-                            lang,
-                            true
-                            );
+                    thisRef.addTranslation(module.default, objectname, lang);
                     resolve();
                 } else
                     reject('Language file >' + filep + '< has no export default.');
@@ -235,12 +140,7 @@ export default class Language {
                 let filep2 = filepath + 'en.js?vers=' + SWAC.desc.version;
                 import(filep2).then(module => {
                     if (module.default) {
-                        thisRef.addTranslation(
-                                module.default,
-                                objectname,
-                                lang,
-                                true
-                                );
+                        thisRef.addTranslation(module.default, objectname, lang);
                         resolve();
                     } else
                         reject('Language file >' + filep + '< has no export default.');
@@ -262,9 +162,8 @@ export default class Language {
      * @param {String} lang         Shorthand language identifier
      * @returns {undefined}
      */
-    addTranslation(langObj, objectname, lang, merge = false) {
-
-        if (!this.availLangs[lang]) {
+    addTranslation(langObj, objectname, lang) {
+        if (!this.availLangs[lang])
             this.availLangs[lang] = {};
         }
 
@@ -646,20 +545,6 @@ export default class Language {
                 return dict;
             }
         }
-        // Fallback: Suche Schlüssel in allen Seitendictionaries
-        if (!id.includes('.')) {
-            for (let entry in this.dict) {
-
-                // Komponenten überspringen
-                if (typeof this.dict[entry] !== 'object')
-                    continue;
-
-                if (this.dict[entry][id]) {
-                    return this.dict[entry][id];
-                }
-            }
-        }
-
         return null;
     }
 

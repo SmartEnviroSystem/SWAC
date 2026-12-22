@@ -183,7 +183,7 @@ export default class Dataselect extends View {
             this.options.showPeriod = false;
         this.desc.opts[7] = {
             name: 'multiple',
-            desc: 'If true several datasets can be selected in a dropdown with checkboxes. The dropdown has a search field and scrolls when there are many datasets. Only attributes all their collections have are offered. The URL parameter holds the ids separated by commas.'
+            desc: 'If true several datasets can be selected in a dropdown with checkboxes. Only attributes all their collections have are offered. The URL parameter holds the ids separated by commas.'
         };
         if (typeof options.multiple === 'undefined')
             this.options.multiple = false;
@@ -353,11 +353,9 @@ export default class Dataselect extends View {
         this.multiButton.className = 'uk-select uk-text-left uk-text-truncate';
         this.multiList = document.createElement('ul');
         this.multiList.className = 'uk-list uk-margin-remove';
-        // With many datasets the list scrolls instead of growing out of the window
-        Object.assign(this.multiList.style, {maxHeight: '50vh', overflowY: 'auto'});
         let dropdown = document.createElement('div');
         dropdown.setAttribute('uk-dropdown', 'mode: click; pos: bottom-justify');
-        dropdown.append(this.createSearch(dropdown), this.multiList);
+        dropdown.appendChild(this.multiList);
         this.setSelect.after(this.multiButton, dropdown);
         for (let set of this.sets.values())
             this.addCheckbox(set);
@@ -373,32 +371,6 @@ export default class Dataselect extends View {
         if (form)
             form.addEventListener('reset', () => setTimeout(() => this.updateMultiple(), 0));
         this.updateMultiple();
-    }
-
-    /**
-     * Creates the search field of the dropdown, it shows only the datasets whose name contains the text.
-     *
-     * @param {DOMElement} dropdown Dropdown the field is placed in, it gets the focus when opened
-     * @returns {DOMElement} Search field
-     */
-    createSearch(dropdown) {
-        let search = document.createElement('input');
-        search.type = 'search';
-        search.className = 'uk-input uk-form-small uk-margin-small-bottom';
-        search.placeholder = this.getText('search', 'Search ...');
-        search.setAttribute('swac_lang_id_placeholder', 'Dataselect.search');
-        search.addEventListener('input', () => {
-            let text = search.value.trim().toLowerCase();
-            for (let item of this.multiList.children)
-                item.hidden = text !== '' && !item.textContent.toLowerCase().includes(text);
-        });
-        // Enter would submit the form around
-        search.addEventListener('keydown', evt => {
-            if (evt.key === 'Enter')
-                evt.preventDefault();
-        });
-        dropdown.addEventListener('shown', () => search.focus());
-        return search;
     }
 
     addCheckbox(set) {
