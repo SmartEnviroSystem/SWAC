@@ -14,8 +14,8 @@ import {
 } from "../backend/PipelineStorageClient.js";
 
 import { checkResultTable, destination } from './PipelineResultExport.js';
-import { resultFilter } from './PipelineConsolidation.js';
-import { assertIdle, configKeys, migratedReader, syncMatchingPipeline } from './PipelineMatchingJobs.js';
+import { consolidationRequest, resultFilter } from './PipelineConsolidation.js';
+import { assertIdle, migratedReader, syncMatchingPipeline } from './PipelineMatchingJobs.js';
 import { prepareReadJob, syncDraftReadJob, READ_TEST_SIZE } from './PipelineReadJob.js';
 
 let editor = null;
@@ -93,27 +93,41 @@ async function syncJobChainEdges(chainId, jobIds) {
     }
 }
 
-export function matchingReady(tree, definition = tree.storedVisualBaseline?.definition) {
+export function matchingStartIssue(tree, definition = tree.storedVisualBaseline?.definition) {
     const data = tree.data;
     const saved = definition?.visualModel?.data;
-    if (!data.consolidation?.configured || !tree.backendPipelineId || !data.consolidationWriterJobId
-            || Number(definition?.backend_pipeline_id) !== Number(tree.backendPipelineId)
+    if (!data.consolidation?.configured) return t('matching_config_required');
+    if (editor.tablesError) return t('tables_err_msg');
+    if (!destination(editor.availableTables, data)) return t('matching_target_required');
+    if (!tree.storedVisualId) return t('matching_create_first');
+    if (!tree.backendPipelineId || !data.consolidationWriterJobId) return t('matching_link_required');
+    if (Number(definition?.backend_pipeline_id) !== Number(tree.backendPipelineId)
             || saved?.consolidationWriterJobId !== data.consolidationWriterJobId
-            || !saved.consolidation?.configured || !destination(editor.availableTables, saved)
-            || !destination(editor.availableTables, data) || data.target !== saved.target) return false;
-    if (Boolean(data.consolidation.filtersSaved) !== Boolean(saved.consolidation.filtersSaved)) return false;
-    try {
-        if (JSON.stringify(resultFilter(data)) !== JSON.stringify(resultFilter(saved))) return false;
-    } catch {
-        return false;
+            || !saved.consolidation?.configured) return t('matching_reload');
+    if (!destination(editor.availableTables, saved) || data.target !== saved.target) {
+        return t('matching_target_changed');
     }
-    return configKeys.every(key => data.consolidation[key] === saved.consolidation?.[key])
-        && collectConfiguredJobIds(tree).join() === collectConfiguredJobIds({data: saved}).join();
+    // Compare the actual Lyser request. Inactive fields and defaults added by
+    // opening an older draft do not affect the job.
+    const request = config => JSON.stringify(consolidationRequest(config, null));
+    if (request(data.consolidation) !== request(saved.consolidation)) return t('matching_config_changed');
+    try {
+        if (Boolean(data.consolidation.filtersSaved) !== Boolean(saved.consolidation.filtersSaved)
+                || JSON.stringify(resultFilter(data)) !== JSON.stringify(resultFilter(saved))) {
+            return t('matching_filter_changed');
+        }
+    } catch (error) {
+        return error.message || t('matching_filter_changed');
+    }
+    if (collectConfiguredJobIds(tree).join() !== collectConfiguredJobIds({data: saved}).join()) {
+        return t('matching_jobs_changed');
+    }
+    return null;
 }
 
 export async function assertMatchingCurrent(tree) {
     const latest = await getVisualDraftRecord(tree.storedVisualId);
-    if (!matchingReady(tree, latest.definition)) throw new Error(t('matching_save_first'));
+    if (matchingStartIssue(tree, latest.definition)) throw new Error(t('matching_reload'));
 }
 
 async function persistMatchingTree(method, tree, name, snapshot, jobIds, status) {
@@ -190,7 +204,7 @@ export async function persistVisualTree(method) {
             await persistMatchingTree(method, tree, name, snapshot, jobIds, status);
             return;
         }
-        if (snapshot.consolidationWriterJobId) throw new Error(t('matching_save_first'));
+        if (snapshot.consolidationWriterJobId) throw new Error(t('matching_config_required'));
         // A consolidation without a target can still be saved as a draft.
         if (snapshot.consolidation?.configured) jobIds.length = 0;
         const autoRead = !snapshot.consolidation?.configured && !jobIds.length && !tree.backendPipelineId;

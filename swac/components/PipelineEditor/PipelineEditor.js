@@ -328,6 +328,8 @@ export default class PipelineEditor extends View {
 
                 this.pipeline.consolidation = {
                     ...config,
+                    // This flag describes the persisted job, even after another preview.
+                    filtersSaved: Boolean(this.pipeline.consolidation?.filtersSaved),
                     configured: true
                 };
 
@@ -893,9 +895,9 @@ export default class PipelineEditor extends View {
         const backendPipelineId = this.resolveBackendPipelineId(tree);
         const matching = tree.data.consolidation?.configured || tree.data.consolidationWriterJobId;
         if (!this.isRunning && matching) {
-            if (this.visualPersistenceBusy || !visualPersistence.matchingReady(tree)) {
-                return this.showMessage(t('matching_save_first'));
-            }
+            if (this.visualPersistenceBusy) return this.showMessage(t('matching_saving'));
+            const issue = visualPersistence.matchingStartIssue(tree);
+            if (issue) return this.showMessage(issue);
             if (!tree.data.consolidation.filtersSaved && this.getFilterSteps(tree.data).some(step => step.filter?.enabled)
                     && !window.confirm(t('matching_local_filter', tree.data.target))) return;
         }
