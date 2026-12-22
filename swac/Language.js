@@ -165,7 +165,6 @@ export default class Language {
     addTranslation(langObj, objectname, lang) {
         if (!this.availLangs[lang])
             this.availLangs[lang] = {};
-        }
 
         // Seitensprachdateien direkt auf Root-Ebene einhängen
         if (objectname === 'page') {
