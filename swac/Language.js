@@ -165,7 +165,32 @@ export default class Language {
     addTranslation(langObj, objectname, lang) {
         if (!this.availLangs[lang])
             this.availLangs[lang] = {};
-        this.availLangs[lang][objectname] = langObj;
+        }
+
+        // Seitensprachdateien direkt auf Root-Ebene einhängen
+        if (objectname === 'page') {
+
+            Object.assign(
+                    this.availLangs[lang],
+                    langObj
+                    );
+
+        } else {
+
+            if (!this.availLangs[lang][objectname]) {
+                this.availLangs[lang][objectname] = {};
+            }
+
+            if (merge) {
+                Object.assign(
+                        this.availLangs[lang][objectname],
+                        langObj
+                        );
+            } else {
+                this.availLangs[lang][objectname] = langObj;
+            }
+        }
+
         if (lang === this.activeLang) {
             this.dict = this.availLangs[lang];
         }
