@@ -13,7 +13,7 @@ import Component from './Component.js';
 var SWAC = {
     desc: {
         name: 'core',
-        version: '20.08.2026.1'
+        version: '15.12.2026.1'
     },
     config: {},
     msgs: new Map(),
@@ -303,6 +303,71 @@ SWAC.detectRequestors = async function (elem = document) {
         }
     }
     document.dispatchEvent(new CustomEvent('swac_components_complete'));
+    SWAC.SWAC_loadCustomisation();
+};
+
+/**
+ * Loads customisation files for pages. Those are javascript, css or data that is 
+ * organised site dependend.
+ * 
+ * @returns {Promise|Boolean}
+ */
+SWAC.SWAC_loadCustomisation = async function () {
+    const application = SWAC_config.application;
+
+    if (!application)
+        return false;
+
+    const parts = window.location.pathname.split('/').filter(Boolean);
+
+    const page = parts.pop()?.replace(/\.html$/, '');
+    const area = parts.pop();
+
+    const basePath = `/customisations/${encodeURIComponent(application)}`;
+
+    // Hilfsfunktion zum Laden einer CSS-Datei
+    const loadCSS = (url) => new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = url;
+
+        link.onload = () => resolve(true);
+        link.onerror = () => {
+            link.remove();
+            resolve(false);
+        };
+
+        document.head.appendChild(link);
+    });
+
+    // Hilfsfunktion zum Laden einer JavaScript-Datei
+    const loadJS = (url) => new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = url;
+
+        script.onload = () => resolve(true);
+        script.onerror = () => {
+            script.remove();
+            resolve(false);
+        };
+
+        document.head.appendChild(script);
+    });
+
+    // 1. Globale CSS laden
+    await loadCSS(`${basePath}/css/global.css?version=`+SWAC.desc.version);
+
+    if (!area || !page)
+        return false;
+
+    const encodedArea = encodeURIComponent(area);
+    const encodedPage = encodeURIComponent(page);
+
+    // 2. Seitenspezifische CSS laden
+    await loadCSS(`${basePath}/css/${encodedArea}/${encodedPage}.cssßversion=`+SWAC.desc.version);
+
+    // 3. Seitenspezifisches JavaScript laden
+    return await loadJS(`${basePath}/js/${encodedArea}/${encodedPage}.js?version=`+SWAC.desc.version);
 };
 
 /**

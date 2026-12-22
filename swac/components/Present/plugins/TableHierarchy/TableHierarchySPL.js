@@ -24,7 +24,6 @@ export default class TableHierarchySPL extends Plugin {
     async init() {
         const config = this.requestor.parent.swac_comp.options.plugins.get('TableHierarchy');
         this.settings = {...config, ...this.options};
-        this.filterOptions = this.requestor.parent.swac_comp.options.plugins.get('TableFilter') || {};
         this.labels = SWAC.lang.dict['Present_TableHierarchy'] || {
             column: 'Related rows', expand: 'Show following rows', collapse: 'Hide following rows',
             invalid: 'Some relationships are invalid or reference missing rows. Affected rows remain visible.',
@@ -195,7 +194,7 @@ export default class TableHierarchySPL extends Plugin {
                 const attr = input.getAttribute('swac_table_filter_attrname');
                 const field = [...row.querySelectorAll('[attrname]')].find(elem =>
                     elem.getAttribute('attrname') === attr);
-                return matchesFilter(field?.textContent, input.value, this.filterOptions);
+                return matchesFilter(field?.textContent, input.value);
             });
             if (this.sorting?.table === table) {
                 const {th, descending} = this.sorting;
