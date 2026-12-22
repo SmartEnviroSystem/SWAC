@@ -70,14 +70,3 @@
 .heatmap-row-toggle { width: 1.75rem; height: 1.75rem; vertical-align: top; }
 .heatmap-row-hidden .heatmap-tile { visibility: hidden; }
 .heatmap-row-hidden th { opacity: .45; }
-/* Option rowMessages: one text over all columns instead of the tiles. td, so it is more specific than .uk-table td */
-.heatmap-categories td.heatmap-row-message {
-    height: 1.75rem;
-    border: 1px dashed #c0c0c0;
-    color: #6b7280;
-    font-size: .8rem;
-    font-style: italic;
-    text-align: center;
-    vertical-align: middle;
-}
-.heatmap-categories.heatmap-fill td.heatmap-row-message { height: 2.25rem; }

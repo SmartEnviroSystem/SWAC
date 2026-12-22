@@ -3,6 +3,23 @@ import Msg from '../../../../Msg.js';
 import Plugin from '../../../../Plugin.js'
 
 export default class LinechartSPL extends Plugin {
+    
+    formatDate(dateString) {
+        const locale = SWAC.lang.activeLang === 'de'
+            ? 'de-DE'
+            : 'en-US';
+    
+    const date = new Date(dateString);
+
+    if (isNaN(date.getTime())) {
+        return dateString;
+    }
+
+    return new Intl.DateTimeFormat(locale, {
+        dateStyle: 'short',
+        timeStyle: 'medium'
+    }).format(date);
+}
 
     constructor(opts = {}) {
         super(opts);
@@ -38,21 +55,20 @@ export default class LinechartSPL extends Plugin {
     }
 
     init() {
-        let thisRef = this;
+	let thisRef = this;
         return new Promise((resolve, reject) => {
             // Read optional chart settings from the host plugin configuration.
             let pluginConfig = thisRef.requestor.parent.swac_comp.options.plugins
-                    .get(thisRef.requestor.pluginname)
-                    || thisRef.requestor.parent.swac_comp.options.plugins.get('Linechart');
+            	.get(thisRef.requestor.pluginname)
+                || thisRef.requestor.parent.swac_comp.options.plugins.get('Linechart');
             if (pluginConfig && pluginConfig.legend)
-		if (pluginConfig && typeof pluginConfig.sharedYAxis !== 'undefined') {
-    			thisRef.options.sharedYAxis = pluginConfig.sharedYAxis;
-		}
-                thisRef.options.legend = pluginConfig.legend;
-		if (pluginConfig && typeof pluginConfig.sharedYAxis !== 'undefined') {
-    			thisRef.options.sharedYAxis = pluginConfig.sharedYAxis;
-		}
-
+	    if (pluginConfig && typeof pluginConfig.sharedYAxis !== 'undefined') {
+    	    	thisRef.options.sharedYAxis = pluginConfig.sharedYAxis;
+	    }
+            thisRef.options.legend = pluginConfig.legend;
+	    if (pluginConfig && typeof pluginConfig.sharedYAxis !== 'undefined') {
+    		thisRef.options.sharedYAxis = pluginConfig.sharedYAxis;
+	    }
             // Check if content area is available
             if (!thisRef.contElements || thisRef.contElements.length === 0) {
                 Msg.error('LinechartSPL', 'This plugin needs a contElement to insert the chart.', this.requestor);
@@ -107,7 +123,7 @@ export default class LinechartSPL extends Plugin {
             let sourceFound = false;
             for (let curSets of this.chart.data.datasets) {
                 // Add new dataset to the correct chart datasets
-                if (rsName + '_' + curYAttr === curSets.label) {
+                if (rsName + '_' + curYAttr === curSets._swacKey) {
                     curSets.data.push(set);
                     if (comp.datadescription)
                         curSets.backgroundColor.push(col);
@@ -119,8 +135,9 @@ export default class LinechartSPL extends Plugin {
             // Create new datasource in chart for data from new source
             if (!sourceFound) {
                 let odesc = {
-                    label: rsName + '_' + curYAttr,
-                    data: [set],
+                    _swacKey: rsName + '_' + curYAttr,
+                    label: rsName + ' – ' + SWAC.lang.getTranslationForId('Charts_Linechart.' + curYAttr),
+	            data: [set],
                     parsing: {
                         xAxisKey: comp.options.xAxisAttrName,
                         yAxisKey: curYAttr
@@ -219,8 +236,22 @@ export default class LinechartSPL extends Plugin {
             display: true,
             align: 'center',
             text: this.options.sharedYAxis
-                ? comp.options.yAxisAttrNames.join(' / ')
-                : curYAttr
+                ? [...new Set(comp.options.yAxisAttrNames)]
+                    .map(attr => {
+                        if (attr === 'swac_sampling_interval_sec')
+                            return SWAC.lang.getTranslationForId('Charts_Linechart.sampling_interval');
+
+                        if (attr === 'swac_sampling_median_sec')
+                            return SWAC.lang.getTranslationForId('Charts_Linechart.sampling_median');
+
+                        return SWAC.lang.getTranslationForId('Charts_Linechart.' + attr);
+                    })
+                    .join(' / ')
+                : SWAC.lang.getTranslationForId(
+                    'Charts_Linechart.' + (curYAttr === 'swac_sampling_interval_sec'
+                        ? 'sampling_interval'
+                        : 'sampling_median')
+                )
         };
     }
 
@@ -234,9 +265,10 @@ export default class LinechartSPL extends Plugin {
     parsing_inst['y_' + curYAttr] = curYAttr;
 
     let ddesc = {
-        label: rsName + '_' + curYAttr,
+        _swacKey: rsName + '_' + curYAttr,
+        label: rsName + ' – ' + SWAC.lang.getTranslationForId('Charts_Linechart.' + curYAttr),
         data: [set],
-        borderWidth: 1,
+	borderWidth: 1,
         yAxisID: yAxisID,
         parsing: {
             xAxisKey: comp.options.xAxisAttrName,
@@ -274,6 +306,29 @@ export default class LinechartSPL extends Plugin {
     datasets_inst.push(ddesc);
 }
 
+    this.options.legend = this.options.legend || {};
+    this.options.legend.labels = this.options.legend.labels || {};
+
+    const originalGenerateLabels =
+        Chart.defaults.plugins.legend.labels.generateLabels;
+
+    this.options.legend.labels.generateLabels = function(chart) {
+        const labels = originalGenerateLabels(chart);
+
+        labels.forEach(label => {
+            const dataset = chart.data.datasets[label.datasetIndex];
+            const key = dataset._swacKey || '';
+
+            if (key.endsWith('_swac_sampling_interval_sec')) {
+                label.text = SWAC.lang.getTranslationForId('Charts_Linechart.sampling_interval');
+            }
+
+            if (key.endsWith('_swac_sampling_median_sec')) {
+                label.text = SWAC.lang.getTranslationForId('Charts_Linechart.sampling_median');
+            }
+        });
+        return labels;
+    };        
         this.chart = new Chart(ctx, {
             type: 'line',
             data: {
@@ -282,22 +337,51 @@ export default class LinechartSPL extends Plugin {
             },
             options: {
                 parsing: parsing_inst,
-                scales: this.options.scales,
+                scales: {
+		    ...this.options.scales,
+                    x: {
+                        ...this.options.scales.x,
+                        ticks: {
+                            ...this.options.scales.x?.ticks,
+                            callback: (value, index) => {
+                                return this.formatDate(label_inst[index]);
+		            }
+			}
+		    }
+	        },
                 plugins: {
                     legend: this.options.legend,
-                    zoom: {
-                        zoom: {
-                            wheel: {
-                                enabled: true,
+	            tooltip: {
+                        callbacks: {
+			    title: (items) => {
+                                if (!items.length) return '';
+				return this.formatDate(items[0].label);
                             },
-                            pinch: {
-                                enabled: true
-                            },
-                            mode: 'xy',
-                        },
-                        pan: {
-                            enabled: true
+			    label: function(context) {
+                                let label = context.dataset.label || '';
+                                let key = context.dataset._swacKey || '';
+                                    if (key.endsWith('_swac_sampling_interval_sec')) {
+                                        label = SWAC.lang.getTranslationForId('Charts_Linechart.sampling_interval');
+                                    } else if (key.endsWith('_swac_sampling_median_sec')) {
+			                label = SWAC.lang.getTranslationForId('Charts_Linechart.sampling_median');
+				    }
+                                return label + ': ' + context.formattedValue + 's';
+                            }
                         }
+                    }
+		},
+                zoom: {
+                    zoom: {
+                        wheel: {
+                            enabled: true,
+                        },
+                        pinch: {
+                            enabled: true
+                        },
+                        mode: 'xy',
+                    },
+                    pan: {
+                        enabled: true
                     }
                 }
             }
@@ -317,7 +401,7 @@ export default class LinechartSPL extends Plugin {
         // Look at each source (datasets array entry in chart.js)
         for (let curSets of this.chart.data.datasets) {
             for (let curYAttr of comp.options.yAxisAttrNames) {
-                if (rsName + '_' + curYAttr === curSets.label) {
+                if (rsName + '_' + curYAttr === curSets._swacKey) {
                     // Look at each set
                     for (let i in curSets.data) {
                         if (curSets.data[i].id === set.id) {

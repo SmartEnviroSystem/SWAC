@@ -28,7 +28,7 @@ export default class Language {
         }
     }
 
-    /**
+        /**
      * Sets the active language
      * 
      * @param {String} lang ISO language term
@@ -264,12 +264,10 @@ export default class Language {
      */
     addTranslation(langObj, objectname, lang, merge = false) {
 
-        if (!this.availLangs[lang]) {
+        if (!this.availLangs[lang])
             this.availLangs[lang] = {};
-        }
 
         // Seitensprachdateien direkt auf Root-Ebene einhängen
-        console.log('TEST objectname', objectname);
         if (objectname === 'page') {
 
             Object.assign(
@@ -296,8 +294,6 @@ export default class Language {
         if (lang === this.activeLang) {
             this.dict = this.availLangs[lang];
         }
-
-        console.log('TEST dict', this.dict);
     }
 
     /**
@@ -344,11 +340,9 @@ export default class Language {
         Msg.flow('Language', 'translateTexts()');
         // Translate texts
         let allblocks = elem.querySelectorAll("[swac_lang]");
-        console.log('TEST allblocks', allblocks);
         for (let block of allblocks) {
             let langWordId = block.getAttribute('swac_lang');
             let translation = this.getTranslationForId(langWordId);
-            console.log('TEST translation >' + langWordId + '<', translation);
             if (translation) {
                 block.innerHTML = translation;
             }
@@ -651,20 +645,6 @@ export default class Language {
                 return dict;
             }
         }
-        // Fallback: Suche Schlüssel in allen Seitendictionaries
-        if (!id.includes('.')) {
-            for (let entry in this.dict) {
-
-                // Komponenten überspringen
-                if (typeof this.dict[entry] !== 'object')
-                    continue;
-
-                if (this.dict[entry][id]) {
-                    return this.dict[entry][id];
-                }
-            }
-        }
-
         return null;
     }
 
