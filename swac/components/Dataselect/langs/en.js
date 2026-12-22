@@ -24,7 +24,6 @@ var Dataselect_en = {
     notimeattr: 'No common time column',
     loading: 'Loading ...',
     noattributes: 'No matching values',
-    search: 'Search device ...',
     structureerror: 'The data structure could not be loaded.',
     info_set: 'The device whose data is used. All entries of the data source that reference a data table are offered.',
     info_set_multiple: 'The devices whose data is used, several can be selected. All entries of the data source that reference a data table are offered.',

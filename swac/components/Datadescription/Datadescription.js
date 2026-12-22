@@ -392,6 +392,8 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
     }
 
     init() {
+        this.onLegendLanguageChange = () => this.updateValuePlaceholders(this.requestor);
+        document.addEventListener('swac_lang_loaded', this.onLegendLanguageChange);
         return new Promise((resolve, reject) => {
             let thisRef = this;
             document.addEventListener('swac_' + this.requestor.id + '_complete', function () {
@@ -731,6 +733,32 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         return this.getValuesVisdata(visuAttribute, value, visdataname);
     }
 
+    // Resolve a row to its legend entry independently of the displayed color.
+    getLegendValueKey(attr, value) {
+        const desc = this.getAttributeDescription(attr);
+        if (!desc?.values || value == null || value === '')
+            return null;
+        if (!desc.calcmode || desc.calcmode === '=')
+            return Object.hasOwn(desc.values, value) ? String(value) : null;
+
+        const number = Number(value);
+        if (!Number.isFinite(number))
+            return null;
+        const keys = Object.keys(desc.values).filter(key => key.trim() && Number.isFinite(Number(key)))
+                .sort((a, b) => Number(a) - Number(b));
+        if (desc.calcmode === '<') {
+            const upper = keys.find(key => number < Number(key));
+            const last = keys.at(-1);
+            return upper ?? (desc.includeMax && number === Number(last) ? last : null);
+        }
+        if (desc.calcmode === 'gradient') {
+            // Each stop controls the values nearest to it, including its own value.
+            return keys.reduce((nearest, key) =>
+                nearest === null || Math.abs(number - key) < Math.abs(number - nearest) ? key : nearest, null);
+        }
+        return null;
+    }
+
     // public function
     getValuesVisdata(attr, value, visdataname) {
         // Description may not be loaded yet, when other components ask for colors
@@ -767,21 +795,8 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
             // Get color by direct equality
             return legenddata[attr].values[value][visdataname];
         } else if (calcMode === '<') {
-            // Get attributes into array
-            let vals = Object.keys(legenddata[attr].values).sort(function (first, second) {
-                return Number(first) - Number(second);
-            });
-            for (let curVal of vals) {
-                let curValNumber = new Number(curVal);
-                if (value >= curValNumber) {
-
-                } else {
-                    return legenddata[attr].values[curVal][visdataname];
-                }
-            }
-            let last = vals[vals.length - 1];
-            if (legenddata[attr].includeMax && Number(value) === Number(last))
-                return legenddata[attr].values[last][visdataname];
+            const key = this.getLegendValueKey(attr, value);
+            return key === null ? null : legenddata[attr].values[key][visdataname];
         } else if (calcMode === 'gradient') {
             // Get attributes into array
             let vals = Object.keys(legenddata[attr].values);
@@ -1355,6 +1370,23 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         return gradientElement;
     }
 
+    delete() {
+        document.removeEventListener('swac_lang_loaded', this.onLegendLanguageChange);
+        super.delete();
+    }
+
+    updateValuePlaceholders(container) {
+        for (const input of container.querySelectorAll('.swac_datadescription_value_txt, .swac_datadescription_value_value')) {
+            const key = input.getAttribute('swac_lang_id_placeholder');
+            if (!key)
+                continue;
+            const fallback = input.classList.contains('swac_datadescription_value_value')
+                    ? 'Datadescription.valuePlaceholder' : 'Datadescription.valueTxtPlaceholder';
+            input.placeholder = SWAC.lang.getTranslationForId(key) || SWAC.lang.getTranslationForId(fallback) || '';
+            input.style.width = (input.value || input.placeholder).length + 'ch';
+        }
+    }
+
     /**
      *  Create new Option Element for an attribute in the legend 
      * @param {Object} legenddata data
@@ -1405,8 +1437,7 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         valueTxt.setAttribute('value', txt);
         valueTxt.setAttribute('swac_langattr', 'value:' + txt);
         valueTxt.style.marginLeft = '10px';
-        valueTxt.placeholder = 'Datadescription.valueTxtPlaceholder';
-        valueTxt.style.width = valueTxt.value.length > 0 ? valueTxt.value.length + 'ch' : valueTxt.placeholder.length + 'ch';
+        valueTxt.setAttribute('swac_lang_id_placeholder', 'Datadescription.valueTxtPlaceholder');
         valueElem.appendChild(valueTxt);
 
         // value data
@@ -1414,15 +1445,16 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         valueData.value = i;
         valueData.classList.add('input_nostyle');
         valueData.classList.add('swac_datadescription_value_value');
-        valueData.placeholder = 'Datadescription.valuePlaceholder';
+        valueData.setAttribute('swac_lang_id_placeholder', legenddata[attribute].calcmode === '<'
+                ? 'Datadescription.upperLimitPlaceholder' : 'Datadescription.valuePlaceholder');
         let automaticLimits = typeof legenddata[attribute].autoCalculate === 'boolean';
         valueData.readOnly = automaticLimits && legenddata[attribute].autoCalculate;
         valueData.style.display = automaticLimits ? 'block' : 'none';
         valueData.dataset.valueKey = String(i);
         valueData.value = this.formatLegendValue(i);
-        valueData.style.width = valueData.value.length > 0 ? valueData.value.length + 'ch' : valueData.placeholder.length + 'ch';
         const getValueKey = () => valueData.dataset.valueKey ?? valueData.value;
         valueElem.appendChild(valueData);
+        this.updateValuePlaceholders(valueElem);
 
         // Remove button
         const removeBtn = document.createElement('span');
@@ -1430,27 +1462,31 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
         removeBtn.classList.add('swac_datadescription_removebutton');
         valueElem.appendChild(removeBtn);
 
-        const visibilityButton = document.createElement('button');
-        visibilityButton.type = 'button';
-        visibilityButton.className = 'swac_datadescription_value_visibility';
-        visibilityButton.setAttribute('uk-icon', 'icon: eye');
-        visibilityButton.title = 'Zeilen dieser Farbe ausblenden';
-        visibilityButton.setAttribute('aria-label', visibilityButton.title);
-        valueElem.insertBefore(visibilityButton, colorBtn);
-        visibilityButton.addEventListener('click', () => {
-            const hidden = visibilityButton.dataset.hidden !== 'true';
-            visibilityButton.dataset.hidden = String(hidden);
-            visibilityButton.setAttribute('uk-icon', hidden ? 'icon: eye-slash' : 'icon: eye');
-            visibilityButton.title = hidden ? 'Zeilen dieser Farbe einblenden' : 'Zeilen dieser Farbe ausblenden';
-            visibilityButton.setAttribute('aria-label', visibilityButton.title);
-            this.requestor.dispatchEvent(new CustomEvent('swac_Datadescription_' + this.requestor.id + '_visibility', {
-                bubbles: true, detail: {attribute, value: getValueKey(), color: colorBtn.value, hidden}
-            }));
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'swac_datadescription_value_visibility';
+        const setHidden = hidden => {
+            const key = hidden ? 'Datadescription.showColorRows' : 'Datadescription.hideColorRows';
+            button.dataset.hidden = String(hidden);
+            button.setAttribute('uk-icon', hidden ? 'icon: eye-slash' : 'icon: eye');
+            button.setAttribute('swac_langattr', 'title:' + key + ' aria-label:' + key);
+            button.title = SWAC.lang.getTranslationForId(key) || '';
+            button.setAttribute('aria-label', button.title);
+        };
+        setHidden(false);
+        button.addEventListener('click', () => {
+            const hidden = button.dataset.hidden !== 'true';
+            setHidden(hidden);
+            const detail = {attribute, value: getValueKey(), color: colorBtn.value, hidden};
+            requestor.dispatchEvent(new CustomEvent('swac_Datadescription_' + requestor.id + '_visibility', {bubbles: true, detail}));
+            requestor.dispatchEvent(new CustomEvent('swac_datadescription_visibility', {bubbles: true, detail}));
         });
-
+        valueElem.insertBefore(button, colorBtn);
 
         // Event Listeners
         removeBtn.addEventListener('click', () => {
+            if (button.dataset.hidden === 'true')
+                button.click();
             valueElem.remove();
             delete legenddata[attribute].values[getValueKey()];
             this.renderFormatedDataElements();

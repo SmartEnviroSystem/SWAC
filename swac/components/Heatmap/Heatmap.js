@@ -1,12 +1,13 @@
 import Present from '../Present/Present.js';
 import SWAC from '../../swac.js';
+import defaultLabels from './langs/en.js';
 
 export default class Heatmap extends Present {
 
     constructor(options = {}) {
         let heatmapOptions = Object.assign({mode: 'numbers', categories: {}, rowLabelAttribute: 'name',
-            renderPageSize: 50, lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: [],
-            cornerLabel: null, cellText: null, rowMessages: {}}, options);
+            lazyLoadMode: 'end', fillWidth: false, rowToggle: false, hiddenRows: [],
+            cornerLabel: null, cellText: null}, options);
         // Present's component-specific plugins are not located in Heatmap/plugins.
         if (!heatmapOptions.plugins)
             heatmapOptions.plugins = new Map();
@@ -28,20 +29,13 @@ export default class Heatmap extends Present {
         const categoryTemplate = {name: 'categories', style: 'categories', desc: 'Device and period status grid.'};
         if (this.options.mode === 'categories')
             this.desc.templates.unshift(categoryTemplate);
-        this.rowsBySet = new Map();
-        this.pendingRows = new Set();
         this.dirtyRows = new Set();
         this.categoryColumns = [];
-        this.hiddenColorValues = new Map();
+        this.statisticMode = 'median';
         this.desc.opts[1] = {
             name: 'datadescription',
             desc: 'Datadescription ID without #. Required in numeric mode.',
             example: 'heatmap_legend'
-        };
-        this.desc.opts[2] = {
-            name: 'renderPageSize',
-            desc: 'Rows rendered per page. Defaults to 50. Use 0 to render all rows.',
-            example: 100
         };
         this.desc.opts[3] = {
             name: 'mode',
@@ -89,12 +83,6 @@ export default class Heatmap extends Present {
             type: 'Function',
             example: '(set, column) => null'
         };
-        this.desc.opts[11] = {
-            name: 'rowMessages',
-            desc: 'Category mode: texts by set id. Such a row shows its text over all columns instead of the tiles, e.g. when the data of the set could not be loaded.',
-            type: 'Object',
-            example: {7: 'Data table not found'}
-        };
         this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_cell_clicked', desc: 'Category cell activated. Event detail contains set, attribute and value.'});
         this.desc.events.push({name: 'swac_REQUESTOR_ID_heatmap_row_toggled', desc: 'Row hidden or shown with the eye button. Event detail contains set and hidden (true if the row is hidden now).'});
         
@@ -128,31 +116,69 @@ export default class Heatmap extends Present {
         let thisRef = this;
         return super.init().then(function () {
             let legend = document.getElementById(thisRef.options.datadescription);
+            thisRef.addStatisticModeSelector(legend);
             thisRef.legendChangeHandler = function (event) {
                 if (event.target.matches('.swac_datadescription_datacheck')
                         || event.target.closest('.swac_datadescription_empty_legend'))
                     thisRef.renderColors();
             };
             legend.addEventListener('change', thisRef.legendChangeHandler);
-            thisRef.legendVisibilityHandler = event => {
-                const {attribute, value, color, hidden} = event.detail || {};
-                if (!attribute || value === undefined)
-                    return;
-                const key = attribute + '\u0000' + value;
-                if (hidden)
-                    thisRef.hiddenColorValues.set(key, {attribute, color});
-                else
-                    thisRef.hiddenColorValues.delete(key);
-                thisRef.applyColorVisibility();
-            };
-            legend.addEventListener('swac_Datadescription_' + legend.id + '_visibility', thisRef.legendVisibilityHandler);
             window.swac.reactions.addReaction(function () {
                 thisRef.renderColors();
             }, thisRef.requestor.id, thisRef.options.datadescription);
         });
     }
 
+    addStatisticModeSelector(legend) {
+        const title = legend.querySelector('.swac_datadescription_legendtitle');
+        if (!title)
+            return;
+        const selector = document.createElement('select');
+        selector.className = 'uk-select uk-form-small swac_heatmap_statistic_mode';
+        selector.setAttribute('swac_langattr', 'aria-label:Heatmap.modeLabel');
+        selector.setAttribute('aria-label', SWAC.lang.getTranslationForId('Heatmap.modeLabel') || defaultLabels.modeLabel);
+        for (const [value, languageKey] of [
+            ['median', 'modeMedian'],
+            ['mean', 'modeMean']
+        ]) {
+            const option = document.createElement('option');
+            option.value = value;
+            const id = 'Heatmap.' + languageKey;
+            option.setAttribute('swac_lang', id);
+            option.textContent = SWAC.lang.getTranslationForId(id) || defaultLabels[languageKey];
+            selector.appendChild(option);
+        }
+        selector.value = this.statisticMode;
+        selector.addEventListener('change', () => {
+            this.statisticMode = selector.value;
+            this.updateInformation(this.statisticMode, legend);
+            this.renderColors(true);
+        });
+        title.insertAdjacentElement('afterend', selector);
+        this.statisticModeSelector = selector;
+        this.updateInformation(this.statisticMode, legend);
+    }
+
+    updateInformation(mode, legend) {
+        const article = legend.closest('article');
+        if (!article)
+            return;
+        const keySuffix = mode === 'mean' ? 'Mean' : 'Median';
+        for (const key of ['Legend', 'Low', 'Middle']) {
+            const prefix = 'Heatmap.info' + key;
+            const element = article.querySelector(
+                `[swac_lang="data_heatmap_${key.toLowerCase()}"], [swac_lang="${prefix}Median"], [swac_lang="${prefix}Mean"]`);
+            if (!element)
+                continue;
+            const id = prefix + keySuffix;
+            element.setAttribute('swac_lang', id);
+            element.textContent = SWAC.lang.getTranslationForId(id) || defaultLabels['info' + key + keySuffix];
+        }
+    }
+
     createRepeatedForValue(attribute, set, template) {
+        if (this.options.attrVisibility?.[0]?.hide?.includes(attribute))
+            return;
         super.createRepeatedForValue(attribute, set, template);
         if (set && template.hasAttribute('data-heatmap-number')) {
             const cell = template.parentElement.lastElementChild;
@@ -163,80 +189,16 @@ export default class Heatmap extends Present {
         }
     }
 
-    applyColorVisibility() {
-        const normalize = color => {
-            const probe = document.createElement('span');
-            probe.style.color = color;
-            document.body.append(probe);
-            const result = getComputedStyle(probe).color;
-            probe.remove();
-            return result;
-        };
-        const hiddenColors = new Map();
-        for (const {attribute, color} of this.hiddenColorValues.values()) {
-            if (!hiddenColors.has(attribute))
-                hiddenColors.set(attribute, new Set());
-            hiddenColors.get(attribute).add(normalize(color));
-        }
-        for (const row of this.requestor.querySelectorAll('.swac_repeatedForSet')) {
-            const hide = [...row.querySelectorAll('.swac_repeatedForValue[swac_attrname]')].some(cell =>
-                hiddenColors.get(cell.getAttribute('swac_attrname'))?.has(getComputedStyle(cell).backgroundColor));
-            row.hidden = hide;
-        }
-    }
-
-    notifyAddSet(source, set) {
-        if (!this.pendingRows.size && (this.options.renderPageSize <= 0 || this.rowsBySet.size < this.options.renderPageSize)) {
-            return super.notifyAddSet(source, set);
-        }
-        this.pendingRows.add(set);
-        if (this.pendingRows.size === 1)
-            this.recheckEndMarker();
-    }
-
-    onEndVi(entries) {
-        this.endMarker = entries.at(-1).target;
-        if (entries.at(-1).isIntersecting)
-            super.onEndVi(entries);
-    }
-
-    addDataLazy() {
-        if (!this.pendingRows.size)
-            return super.addDataLazy();
-        let remaining = this.options.renderPageSize;
-        this.pageAttributes = super.getAvailableAttributes();
-        try {
-            for (const set of this.pendingRows) {
-                this.pendingRows.delete(set);
-                super.notifyAddSet(this.data[set.swac_fromName], set);
-                if (--remaining <= 0)
-                    break;
-            }
-        } finally {
-            this.pageAttributes = null;
-        }
+    renderNextPage() {
+        super.renderNextPage();
         if (this.options.mode !== 'categories')
             this.renderColors(false);
-        if (this.pendingRows.size || this.lastrequest)
-            this.recheckEndMarker();
-    }
-
-    recheckEndMarker() {
-        if (this.endMarker) {
-            this.endViOb.unobserve(this.endMarker);
-            this.endViOb.observe(this.endMarker);
-        }
-    }
-
-    getAvailableAttributes() {
-        return this.pageAttributes || super.getAvailableAttributes();
     }
 
     afterAddSet(set, repeateds) {
-        this.rowsBySet.set(set, repeateds || []);
+        super.afterAddSet(set, repeateds);
         if (this.options.mode === 'categories')
             this.scheduleCategoryRows(set);
-        super.afterAddSet(set, repeateds);
     }
 
     notifyChangedValue(set, attribute) {
@@ -263,9 +225,7 @@ export default class Heatmap extends Present {
     }
 
     notifyDelSet(set) {
-        this.pendingRows.delete(set);
         super.notifyDelSet(set);
-        this.rowsBySet.delete(set);
         if (this.options.mode === 'categories')
             this.scheduleCategoryRows(set);
     }
@@ -324,22 +284,6 @@ export default class Heatmap extends Present {
             const heading = row.cells[0];
             heading.textContent = set[label] ?? set.id;
             if (changed)
-                row.replaceChildren(heading);
-            // A row with a message shows it over all columns instead of the tiles
-            const message = this.options.rowMessages[set.id];
-            const messageCell = row.cells[1]?.classList.contains('heatmap-row-message') ? row.cells[1] : null;
-            if (message) {
-                let cell = messageCell;
-                if (!cell) {
-                    row.replaceChildren(heading);
-                    cell = row.insertCell();
-                    cell.className = 'heatmap-row-message';
-                }
-                cell.colSpan = columns.length;
-                cell.textContent = message;
-                continue;
-            }
-            if (messageCell)
                 row.replaceChildren(heading);
             columns.forEach((key, index) => {
                 let button = row.cells[index + 1]?.firstElementChild;
@@ -512,7 +456,16 @@ export default class Heatmap extends Present {
         let previous = previousSource ? previousSource.getSet(legend.options.activeSet) : {};
         let emptyLegend = legend.requestor.querySelector('.swac_datadescription_empty_legend');
         let defaultCheck = emptyLegend && emptyLegend.querySelector('.swac_datadescription_datacheck');
-        for (const [attribute, min, median, max] of statistics) {
+        const middleField = legend.requestor.querySelector('[data-statistic="medianValue"]');
+        const labelKey = this.statisticMode + 'Label';
+        const middleLabel = SWAC.lang.getTranslationForId('Heatmap.' + labelKey) || defaultLabels[labelKey];
+        if (middleField) {
+            middleField.setAttribute('data-label', middleLabel);
+            const labelInput = middleField.parentNode.querySelector('.swac_datadescription_value_txt');
+            if (labelInput)
+                labelInput.value = middleLabel;
+        }
+        for (const [attribute, min, median, max, mean] of statistics) {
             let oldDefinition = previous[attribute];
             if (oldDefinition && oldDefinition.autoCalculate === false) {
                 definitions[attribute] = oldDefinition;
@@ -540,9 +493,10 @@ export default class Heatmap extends Present {
                 continue;
             }
             {
+                const center = this.statisticMode === 'mean' ? mean : median;
                 let limits = {
-                    minValue: (min + median) / 2,
-                    medianValue: (max + median) / 2,
+                    minValue: (min + center) / 2,
+                    medianValue: (max + center) / 2,
                     maxValue: max
                 };
                 let definition = {
@@ -591,10 +545,8 @@ export default class Heatmap extends Present {
 
     delete() {
         this.deleted = true;
+        this.statisticModeSelector?.remove();
         this.legendWorker?.terminate();
-        this.endViOb.disconnect();
-        this.pendingRows.clear();
-        this.rowsBySet.clear();
         window.swac.loadedComponents.delete(this.requestor.id);
         if (this.options.mode === 'categories') {
             this.requestor.removeEventListener('click', this.categoryClick);

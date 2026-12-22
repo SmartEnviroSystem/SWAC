@@ -1121,6 +1121,7 @@ export default class DatafilterbarSPL extends Plugin {
         for (let curSet of displaySets) {
             let tr = sample.cloneNode(true);
             tr.className = 'swac_datafilterbar_displayrow';
+            tr.swac_dataset = curSet;
             tr.removeAttribute('swac_setid');
             tr.removeAttribute('swac_fromname');
             if (this.altSource)
@@ -1146,6 +1147,7 @@ export default class DatafilterbarSPL extends Plugin {
                 }
                 if (attr) {
                     let val = curSet[attr];
+                    curCell.setAttribute('swac_attrname', attr);
                     curCell.textContent = this.displaySourceValue(val);
                 } else {
                     // Cells like labels or map links make no sense on
@@ -1154,6 +1156,8 @@ export default class DatafilterbarSPL extends Plugin {
                 }
             }
             parent.appendChild(tr);
+            if (comp.hiddenColorValues?.size)
+                comp.applyColorVisibility([tr], curSet);
         }
         this.toggleDisplayRows(comp);
     }
