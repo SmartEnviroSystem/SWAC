@@ -45,44 +45,44 @@ export default class Visualmodel extends View {
         };
 
         this.desc.reqPerTpl[2] = {
-    selc: '.swac_visualmodel_scenegraph_menue',
-    desc: "Element where to show the scenegraph menue"
-};
+            selc: '.swac_visualmodel_scenegraph_menue',
+            desc: "Element where to show the scenegraph menue"
+        };
 
-this.desc.reqPerTpl[3] = {
-    selc: '.swac_visualmodel_legend',
-    desc: 'Container for the visual model legend.'
-};
-this.desc.reqPerTpl[4] = {
-    selc: '.swac_visualmodel_legenddt',
-    desc: 'Template element for the legend term.'
-};
-this.desc.reqPerTpl[5] = {
-    selc: '.swac_visualmodel_legenddd',
-    desc: 'Template element for the legend description.'
-};
-this.desc.reqPerTpl[6] = {
-    selc: '.swac_visualmodel_menue',
-    desc: 'Container for the visual model menu.'
-};
+        this.desc.reqPerTpl[3] = {
+            selc: '.swac_visualmodel_legend',
+            desc: 'Container for the visual model legend.'
+        };
+        this.desc.reqPerTpl[4] = {
+            selc: '.swac_visualmodel_legenddt',
+            desc: 'Template element for the legend term.'
+        };
+        this.desc.reqPerTpl[5] = {
+            selc: '.swac_visualmodel_legenddd',
+            desc: 'Template element for the legend description.'
+        };
+        this.desc.reqPerTpl[6] = {
+            selc: '.swac_visualmodel_menue',
+            desc: 'Container for the visual model menu.'
+        };
 
-this.desc.optPerTpl[0] = {
-    selc: '.swac_visualmodel_legenddrop',
-    desc: 'Dropdown container for the legend.'
-};
-this.desc.optPerTpl[1] = {
-    selc: '.swac_visualmodel_menueswitcher',
-    desc: 'Element for switching between menu sections.'
-};
-this.desc.optPerTpl[2] = {
-    selc: '.swac_visualmodel_ulhidden',
-    desc: 'Class used to hide nested scenegraph lists.'
-};
+        this.desc.optPerTpl[0] = {
+            selc: '.swac_visualmodel_legenddrop',
+            desc: 'Dropdown container for the legend.'
+        };
+        this.desc.optPerTpl[1] = {
+            selc: '.swac_visualmodel_menueswitcher',
+            desc: 'Element for switching between menu sections.'
+        };
+        this.desc.optPerTpl[2] = {
+            selc: '.swac_visualmodel_ulhidden',
+            desc: 'Class used to hide nested scenegraph lists.'
+        };
 
-this.desc.reqPerSet[0] = {
-    name: "id",
-    desc: "Id that identifies the dataset."
-};
+        this.desc.reqPerSet[0] = {
+            name: "id",
+            desc: "Id that identifies the dataset."
+        };
         this.desc.reqPerSet[1] = {
             name: "name",
             alt: "title",
@@ -151,6 +151,46 @@ this.desc.reqPerSet[0] = {
         };
 
         this.options.showWhenNoData = true;
+
+        if (!this.options.attributeDefaults.get('*')) {
+            this.options.attributeDefaults.set('*', {
+                xAttr: null, // Attribute that gives the x value (default: x)
+                yAttr: null, // Attribute that gives the y value (default: y)
+                xFactor: 1,
+                yFactor: 1,
+                width: 50,
+                widthFactor: 1,
+                height: 50,
+                heightFactor: 1,
+                radius: 50,
+                radiusX: 50,
+                radiusY: 75,
+                angle: 45,
+                innerRadius: 25,
+                outerRadius: 50,
+                numPoints: 5,
+                sides: 5,
+                rotation: 0,
+                xRotateAttr: null, // Attribute that gives the z roation (default: none)
+                fillcolor: '',
+                borderColor: '#000',
+                visuMargin: 10,
+                onClick: null,
+                labelFrontFamily: 'Arial',
+                labelFrontStyle: 'Arial',
+                labelFrontSize: 12,
+                labelPadding: 2,
+                labelStrokeWidth: 0.3,
+                labelFillColor: '#000',
+                labelBorderColor: '#000',
+                conLinecalc: 'direct', // direct, curve
+                conColor: '#000',
+                conWidth: 1,
+                conTension: 0.5,
+                conOnClick: null,
+                dragmode: 'free' // Available dragging: free = everywhere, horizontal, vertical, none
+            });
+        }
 
         this.desc.opts[0] = {
             name: "defaults",
@@ -336,7 +376,7 @@ move: The siblings are moved along."
         this.desc.opts[30] = {
             name: "doNotRedrawOn",
             desc: "Array of attributs that, when changed do not start a redraw",
-            example: ['count','name']
+            example: ['count', 'name']
         };
         if (!options.doNotRedrawOn)
             this.options.doNotRedrawOn = [];
@@ -1224,6 +1264,8 @@ move: The siblings are moved along."
         // Decide form
         if (set.kind) {
             if (set.kind === 'rect') {
+                elementOpts.height = set.height;
+                elementOpts.width = set.width;
                 drawnElem = new Konva.Rect(elementOpts);
             } else if (set.kind === 'circle') {
                 if (set.radius)
