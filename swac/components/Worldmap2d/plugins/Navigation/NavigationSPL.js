@@ -1,4 +1,5 @@
 import SWAC from '../../../../swac.js';
+import searchPlace from '../searchPlace.js';
 import Plugin from '../../../../Plugin.js';
 import Msg from '../../../../Msg.js';
 
@@ -41,8 +42,8 @@ export default class NavigationSPL extends Plugin {
 
         this.desc.opts[2] = {
             name: "searchurl",
-            desc: "URL where to send the search request. Be aware that most APIs do not allow CORS requests. So you have to use a proxy.",
-            example: 'https://photon.komoot.io/api/'
+            desc: "Nominatim-compatible endpoint returning GeoJSON. Use a proxy if cross-origin requests are blocked.",
+            example: 'https://nominatim.openstreetmap.org/search'
         }
         if (!options.searchurl)
             this.options.searchurl = 'http://localhost:8080/SmartData/smartdata/proxy/get?url=https://nominatim.openstreetmap.org/search';
@@ -152,39 +153,27 @@ export default class NavigationSPL extends Plugin {
             // initialize all html-elements
             this.navigationMenu.style.display = 'none';
 
-            this.startInput.addEventListener('change', (e) => {
-                if (e.target.value == "") {
-                    this.navigationobj.start = null;
-                    return;
-                }
-                this.name2Coordinates(e.target.value)
-                    .then((feature) => {
-                        this.navigationobj.start = {
-                            lat: feature.geometry.coordinates[1],
-                            lng: feature.geometry.coordinates[0]
+            for (const [field, key] of [[this.startInput, 'start'], [this.destinationInput, 'destination']]) {
+                field.addEventListener('change', async () => {
+                    const query = field.value;
+                    field.setCustomValidity('');
+                    this.navigationobj[key] = null;
+                    if (!query.trim())
+                        return;
+                    try {
+                        const feature = await this.name2Coordinates(query);
+                        if (field.value === query) {
+                            const [lng, lat] = feature.geometry.coordinates;
+                            this.navigationobj[key] = {lat, lng};
                         }
-                    })
-                    .catch((err) => {
-                        this.navigationobj.start = null;
-                    });
-            });
-
-            this.destinationInput.addEventListener('change', (e) => {
-                if (e.target.value == "") {
-                    this.navigationobj.destination = null;
-                    return;
-                }
-                this.name2Coordinates(e.target.value)
-                    .then((feature) => {
-                        this.navigationobj.destination = {
-                            lat: feature.geometry.coordinates[1],
-                            lng: feature.geometry.coordinates[0]
+                    } catch (error) {
+                        if (field.value === query) {
+                            field.setCustomValidity(error.message);
+                            field.reportValidity();
                         }
-                    })
-                    .catch((err) => {
-                        this.navigationobj.destination = null;
-                    });
-            });
+                    }
+                });
+            }
 
             userLocationButton.addEventListener('click', (e) => {
                 const swac_worldmap2d = this.requestor.parent.swac_comp;
@@ -844,33 +833,7 @@ export default class NavigationSPL extends Plugin {
      * @param {String} searchValue Name that will be searched for
      */
     async name2Coordinates(searchValue) {
-        return new Promise((resolve, reject) => {
-            searchValue = encodeURIComponent(searchValue);
-            let Model = window.swac.Model;
-            let dataCapsule = {
-                fromName: this.options.searchurl,
-                fromWheres: {
-                    q: searchValue,
-                    format: 'geojson',
-                    limit: 1
-                }
-            };
-            Model.load(dataCapsule).then((data) => {
-                for (let curSet of data) {
-                    if (curSet !== undefined) {
-                        let features = curSet.features;
-                        if (features.length > 0) {
-                            let feature = features[0];
-                            resolve(feature);
-                        } else {
-                            reject("no results found");
-                        }
-                    }
-                }
-            }).catch((error) => {
-                reject(error);
-            });
-        });
+        return searchPlace(this.options.searchurl, searchValue);
     }
 
     /* 

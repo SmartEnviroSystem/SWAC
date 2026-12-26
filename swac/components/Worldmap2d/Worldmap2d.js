@@ -637,6 +637,7 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
 
         // Array containing all models loaded at least from json (must not visible in sczene)
         this.models = [];
+        this.loadingModels = new Set();
         this.failedmodels = [];
 
         this.state = {
@@ -662,10 +663,10 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
             // For fitting on page, relative position
             document.getElementById(this.requestor.id).classList.add('swac_worldmap2d');
 
-            this.detectComponents();
             this.initMap();
             this.initEventListeners();
             this.prepareIcons();
+            this.detectComponents();
             this.preparePluginMenuBar();
             this.loadModelFiles();
             this.loadModelFileFromParameter();
@@ -1356,12 +1357,13 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
                     .replace('{lon-right}', (northEast_lon) ? northEast_lon : bounds._northEast.lng)
                     .replace('{lat-top}', (northEast_lat) ? northEast_lat : bounds._northEast.lat)
                     .replace('{zoom}', this.viewer.getZoom());
-        } else if (uModelFile.loaded) {
+        } else if (modelFile.loaded || this.loadingModels.has(modelFile)) {
             // No need to reload
             return;
         }
 
-        // Load model
+        // A zoom or pan may fire moveend before the first download finishes.
+        this.loadingModels.add(modelFile);
         ModelFactory.loadModel(uModelFile.url, this.requestor, uModelFile).then(
                 function (model) {
                     thisRef.models.push(model);
@@ -1379,7 +1381,7 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
         ).catch(function (error) {
             Msg.error('Worldmap2d', 'Error loading model >'
                     + modelFile.url + '<: ' + error);
-        });
+        }).finally(() => this.loadingModels.delete(modelFile));
     }
 
     // public function
@@ -1390,7 +1392,8 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
             if (curModel) {
                 if (curModel && curModel.name === modelName) {
                     curModel.erase(this.viewer);
-                    delete this.models[i];
+                    this.models.splice(i, 1);
+                    curModel.options.loaded = false;
                     break;
                 }
             }
@@ -1401,10 +1404,13 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
         evt.preventDefault();
         let inputElem = this.requestor.querySelector('.swac_worldmap2d_addmodel input');
         // Get model URL
-        let url = inputElem.value;
+        let url = inputElem.value.trim();
+        if (!url || this.options.modelFiles.some(file => file.url === url && (file.loaded || this.loadingModels.has(file))))
+            return;
         let modelFile = {
             url: url,
-            name: url
+            name: url,
+            zoomTo: true
         };
         this.options.modelFiles.push(modelFile);
         this.loadModelFile(modelFile);
@@ -1415,20 +1421,14 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
      * Loads a modelfile from a url parameter
      */
     loadModelFileFromParameter() {
-        let urlpos = window.location.href.indexOf('modelurl=');
-        if (urlpos < 0)
-            return;
-        let url = window.location.href.substr(urlpos + 9);
-        let type = SWAC.getParameterFromURL('type');
-        let name = SWAC.getParameterFromURL('name');
-        if (!name)
-            name = url;
+        const params = new URLSearchParams(window.location.search);
+        const url = params.get('modelurl');
         if (url) {
-            url = decodeURIComponent(url);
-            let modelFile = {
-                url: url,
-                name: name,
-                type: type
+            const modelFile = {
+                url,
+                name: params.get('name') || url,
+                type: params.get('type'),
+                zoomTo: true
             };
             this.options.modelFiles.push(modelFile);
             this.loadModelFile(modelFile);
@@ -1455,8 +1455,11 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
      */
     onViewportChange(evt) {
         Msg.flow('Worldmap2d', 'onViewportChange()', this.requestor);
-        // Actual viewport is used within loadModelFile()
-        this.loadModelFiles();
+        // Only viewport-dependent models need another request after a pan or zoom.
+        for (const file of this.options.modelFiles) {
+            if (file.url.includes('{lon-left}') || file.url.includes('{lon-right}'))
+                this.loadModelFile(file);
+        }
     }
 
     /**
@@ -1679,10 +1682,14 @@ Possible values: rect (raster display), circle. If not set no areas are drawn.',
      */
     detectComponents() {
         // Get geolocation component
-        const geoLocationComp = document.querySelector('[swa^="Geolocation"]')?.swac_comp;
-        if (geoLocationComp) {
-            //link the onLocateFunction with the onUserLocation
-            geoLocationComp.options.onLocateFunctions.push(this.onUserLocation.bind(this))
+        const location = document.querySelector('[swa^="Geolocation"]');
+        if (location) {
+            window.swac.reactions.addReaction(() => {
+                const geo = location.swac_comp;
+                geo.options.onLocateFunctions.push(this.onUserLocation.bind(this));
+                if (geo.lastLocation)
+                    this.onUserLocation(geo.lastLocation);
+            }, location.id);
         }
 
         // Get datadescription component

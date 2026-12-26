@@ -48,7 +48,8 @@ modelFactory.loadModel = function (url, requestor, visoptions) {
                 visoptions.type = 'JSON';
             } else if (url.endsWith('.tif')) {
                 visoptions.type = 'GEOTIFF';
-            } else if (url.toLowerCase().includes('service=wms') || url.toLowerCase().includes('request=getcapabilities')) {
+            } else if (url.toLowerCase().includes('service=wms') || url.toLowerCase().includes('request=getcapabilities')
+                    || /\/MapServer(\/export)?\?/i.test(url)) {
                 visoptions.type = 'WMS';
             }
         }
@@ -74,7 +75,7 @@ modelFactory.loadModel = function (url, requestor, visoptions) {
             let typeSelElem = document.querySelector('.swac_worldmap2d_typeselect');
             typeSelElem.value = 'none';
             UIkit.modal(modalElem).show();
-            typeSelElem.addEventListener('change', function (e) {
+            typeSelElem.onchange = function () {
                 // Do not go forward if the entry "select type" was selected
                 if (typeSelElem.value === 'none')
                     return;
@@ -82,13 +83,15 @@ modelFactory.loadModel = function (url, requestor, visoptions) {
                 visoptions.type = typeSelElem.value;
                 thisRef.loadModel(url, requestor, visoptions).then(function (m) {
                     resolve(m);
-                });
+                }, reject);
                 UIkit.modal(modalElem).hide();
-            });
+            };
             return;
         }
         model.name = visoptions.name;
-        fetch(url).then(function () {
+        // Local models perform their own request. Only probe remote URLs for proxy fallback.
+        const probe = new URL(url, document.baseURI).origin === location.origin ? Promise.resolve() : fetch(url);
+        probe.then(function () {
             model.load(url).then(function () {
                 modelFactory.loadedModels[url] = model;
                 resolve(model);
@@ -132,10 +135,12 @@ modelFactory.loadModel = function (url, requestor, visoptions) {
                 } else {
                     Msg.error('ModelFactory', 'Could not download file: ' + e, requestor);
                     UIkit.modal.alert(SWAC.lang.dict.Worldmap2d.fileurl_error);
+                    reject(e);
                 }
             } else {
                 Msg.error('ModelFactory', 'Could not download file: ' + e, requestor);
                 UIkit.modal.alert(SWAC.lang.dict.Worldmap2d.fileurl_error);
+                reject(e);
             }
         });
     });

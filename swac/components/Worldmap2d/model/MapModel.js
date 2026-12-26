@@ -57,6 +57,7 @@ export default class MapModel {
             let data = this.getFromStorage();
             if (data !== null) {
                 resolve();
+                return;
             }
             let modelobj = this;
 

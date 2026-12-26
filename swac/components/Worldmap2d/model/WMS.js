@@ -155,27 +155,25 @@ export default class WMS extends MapModel {
         let sellayers = [];
         let layers = layersroot.querySelectorAll('Layer');
         for (let curLayer of layers) {
-            let title = curLayer.querySelector('Title').textContent;
-            if (curLayer.getAttribute('queryable') && curLayer.getAttribute('queryable') === "1") {
-                sellayers.push({
-                    name: curLayer.querySelector('Name').textContent,
-                    title: title
-                });
-            } else {
-                Msg.warn('WMS', 'Layer >' + title + '< is not queryable', this._requestor);
-            }
+            // A named layer can be displayed even when GetFeatureInfo is disabled.
+            const name = curLayer.querySelector(':scope > Name')?.textContent;
+            if (name)
+                sellayers.push({name, title: curLayer.querySelector(':scope > Title')?.textContent || name});
         }
         this.showSubtypeSelection(sellayers);
     }
 
     showSubtypeSelection(layers) {
+        // UIkit moves the modal to the document body when it opens.
+        const map = this._requestor.swac_comp;
+        const modalElem = map.subModelDialog ??= this._requestor.querySelector('.swac_worldmap2d_selectSubModel');
         // Remove old generated checkboxes
-        let boxes = this._requestor.querySelectorAll('.swac_worldmap2d_repeatedForSubSelect');
+        let boxes = modalElem.querySelectorAll('.swac_worldmap2d_repeatedForSubSelect');
         for (let curBox of boxes) {
             curBox.remove();
         }
         // Get template for checkboxes element
-        let checkboxtpl = this._requestor.querySelector('.swac_worldmap2d_repeatableForSubSelect');
+        let checkboxtpl = modalElem.querySelector('.swac_worldmap2d_repeatableForSubSelect');
 
         // Build select entry for each layer
         for (let curLayer of layers) {
@@ -183,18 +181,17 @@ export default class WMS extends MapModel {
             checkbox.classList.remove('swac_worldmap2d_repeatableForSubSelect');
             checkbox.classList.add('swac_worldmap2d_repeatedForSubSelect');
             checkbox.querySelector('input').setAttribute('value', curLayer.name);
-            checkbox.querySelector('.swac_worldmap2d_subselect_displayname').innerHTML = curLayer.title;
+            checkbox.querySelector('.swac_worldmap2d_subselect_displayname').textContent = curLayer.title;
             checkboxtpl.parentElement.appendChild(checkbox);
         }
 
         // Open modal for selection
-        let modalElem = this._requestor.querySelector('.swac_worldmap2d_selectSubModel');
         UIkit.modal(modalElem).show();
 
         // Register event handler for after choosing
         let btn = modalElem.querySelector('button');
         let thisRef = this;
-        btn.addEventListener('click', function (evt) {
+        btn.onclick = function (evt) {
             evt.preventDefault();
             UIkit.modal(modalElem).hide();
             // Create layers text
@@ -221,7 +218,7 @@ export default class WMS extends MapModel {
             }
             if (!sep)
                 thisRef.putOnMap(layernames, layernames);
-        });
+        };
     }
 
     /**
@@ -238,7 +235,9 @@ export default class WMS extends MapModel {
         params.transparent = this.options.transparent;
 
         // Modification for specific APIs
-        if (this.apipath.includes('https://www.gis.nrw.de')) {
+        const arcgis = this.apipath.startsWith('https://www.gis.nrw.de/');
+        let endpoint = this.apipath;
+        if (arcgis) {
             // Note: bboxSR is no default parameter for WMS. This seems optionaly to some WMS implementations.
             params.bboxSR = 3857;
             // Note: size is no default parameter for WMS. Should be parameters height and widht
@@ -249,12 +248,10 @@ export default class WMS extends MapModel {
             params.dpi = 96;
             params.LANGUAGE = 'ger';
             params.imageSR = 3857;
-            this.apipath = this.apipath + '/export';
+            endpoint = endpoint.replace(/\/export$/i, '') + '/export';
         }
 
-        this.apipath = this.apipath + '?';
-
-        let wmsLayer = L.tileLayer.wms(this.apipath, params);
+        let wmsLayer = L.tileLayer.wms(endpoint + '?', params);
 
         this._requestor.swac_comp.layerControl.addOverlay(wmsLayer, displayname);
         wmsLayer.addTo(this.viewer);
@@ -281,8 +278,12 @@ export default class WMS extends MapModel {
             llayers = layers;
         }
 
+        // ArcGIS REST export does not implement the WMS GetLegendGraphic operation.
+        if (arcgis)
+            return;
+
         // Build legend path
-        let lpath = this.apipath + 'service=WMS&request=GetLegendGraphic&format=image%2Fpng&width=20&height=20&layer=' + llayers;
+        let lpath = endpoint + '?service=WMS&request=GetLegendGraphic&format=image%2Fpng&width=20&height=20&layer=' + llayers;
 
         let thisRef = this;
         let legend = L.control({position: 'bottomright'});

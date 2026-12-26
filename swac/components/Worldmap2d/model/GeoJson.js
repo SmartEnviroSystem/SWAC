@@ -373,8 +373,34 @@ export default class GeoJson extends MapModel {
 
             // Zoom into view
             if (thisRef.options.zoomTo) {
-                viewer.fitBounds(thisRef.featuregroup.getBounds());
+                const group = thisRef.featuregroup;
+                const container = viewer.getContainer();
+                const fit = () => {
+                    const bounds = group.getBounds();
+                    if (bounds.isValid() && viewer.hasLayer(group)) {
+                        viewer.invalidateSize();
+                        viewer.fitBounds(bounds);
+                    }
+                };
+                if (container.clientWidth && container.clientHeight) {
+                    fit();
+                } else {
+                    // Showing a hidden map does not necessarily resize the window.
+                    const observer = new ResizeObserver(() => {
+                        if (container.clientWidth && container.clientHeight) {
+                            stop();
+                            fit();
+                        }
+                    });
+                    const stop = () => {
+                        observer.disconnect();
+                        group.off('remove', stop);
+                    };
+                    group.once('remove', stop);
+                    observer.observe(container);
+                }
             }
+            resolve(thisRef.featuregroup);
         });
     }
 

@@ -1,4 +1,5 @@
 import SWAC from '../../../../swac.js';
+import searchPlace from '../searchPlace.js';
 import Plugin from '../../../../Plugin.js';
 import Msg from '../../../../Msg.js';
 
@@ -19,8 +20,8 @@ export default class SearchPlacesSPL extends Plugin {
         
         this.desc.opts[1] = {
             name: "searchurl",
-            desc: "URL where to send the search request. Be aware that most APIs do not allow CORS requests. So you have to use a proxy.",
-            example: 'https://photon.komoot.io/api/'
+            desc: "Nominatim-compatible endpoint returning GeoJSON. Use a proxy if cross-origin requests are blocked.",
+            example: 'https://nominatim.openstreetmap.org/search'
         }
         if (!options.searchurl)
             this.options.searchurl = 'http://localhost:8080/SmartData/smartdata/proxy/get?url=https://nominatim.openstreetmap.org/search'; 
@@ -86,7 +87,7 @@ export default class SearchPlacesSPL extends Plugin {
      * Searches a place matching with the given value and if successful, moves the map to found place.
      */
     async onButtonClick() {
-        let searchValue = this.searchField.value;
+        let searchValue = this.searchField.value.trim();
         if (searchValue != "") {
             this._searchNominatim(searchValue).then((feature) => {
                 //move to location
@@ -94,7 +95,8 @@ export default class SearchPlacesSPL extends Plugin {
                 let lon = feature.geometry.coordinates[0];
                 this.map.viewer.panTo([lat, lon]);
                 //adjust zoom level
-                this.map.viewer.fitBounds([[feature.bbox[1], feature.bbox[0]], [feature.bbox[3], feature.bbox[2]]]);
+                if (feature.bbox)
+                    this.map.viewer.fitBounds([[feature.bbox[1], feature.bbox[0]], [feature.bbox[3], feature.bbox[2]]]);
                 //close menu
                 this.map.enableMapInteractions();
                 this.modal.style.display = "none";
@@ -102,9 +104,8 @@ export default class SearchPlacesSPL extends Plugin {
                 //clear search field
                 this.searchField.value = "";
             }).catch((error) => {
-                Msg.error(error);
                 UIkit.notification({
-                    message: 'Es ist ein Fehler bei folgenden Suchbegriff >' + searchValue + '< aufgetreten.',
+                    message: error.message,
                     status: 'info',
                     timeout: SWAC.config.notifyDuration,
                     pos: 'top-center'
@@ -117,35 +118,7 @@ export default class SearchPlacesSPL extends Plugin {
      * @param {String} searchValue Name that will be searched for
      */
     async _searchNominatim(searchValue) {
-        return new Promise((resolve, reject) => {
-            searchValue = encodeURIComponent(searchValue);
-            let Model = window.swac.Model;
-    
-            let dataCapsule = {
-                fromName: this.options.searchurl,
-                fromWheres: {
-                    q: searchValue,
-                    format: 'geojson',
-                    limit: 1
-                }
-            };
-            Model.load(dataCapsule).then((data) => {
-                for (let curSet of data) {
-                    if (curSet !== undefined) {
-                        let features = curSet.features;
-                        if (features.length > 0) {
-                            let feature = features[0];
-                            resolve(feature);
-                        } else {
-                            reject("no results found");
-                        }
-                    }
-                }
-            }).catch((error) => {
-                console.log("10000")
-                reject(error);
-            });
-        });
+        return searchPlace(this.options.searchurl, searchValue);
     }
 
     closeModal() {

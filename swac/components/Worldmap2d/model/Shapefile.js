@@ -82,7 +82,9 @@ export default class Shapefile extends MapModel {
             shapefileLayer.addTo(viewer);
 
             shapefileLayer.once("data:loaded", () => {
-                Msg.info('Shapefile loaded.', this.requestor);
+                if (thisRef.options.zoomTo && shapefileLayer.getBounds().isValid())
+                    viewer.fitBounds(shapefileLayer.getBounds());
+                Msg.info('Shapefile loaded.', thisRef._requestor);
                 resolve();
             });
             shapefileLayer.once("data:error", (e) => {

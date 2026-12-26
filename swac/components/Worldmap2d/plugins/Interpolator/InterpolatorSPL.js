@@ -85,28 +85,17 @@ export default class InterpolatorSPL extends Plugin {
                             data = {...data, ...values};
                         }
                     }
-                    // Check for points
-                    if (curFeature.geometry.type === 'Point') {
-                        let curLng = curFeature.geometry.coordinates[0];
-                        let curLat = curFeature.geometry.coordinates[1];
-                        // Check if event is on point
-                        if ((lng + 0.1) <= curLng && (lng - 0.1) >= curLng
-                                && (lat + 0.1) <= curLat && (lat - 0.1) >= curLat) {
-                            console.log('clicked on point');
-                        }
-                    }
                 }
             }
         }
 
-        if (data) {
-            let contElem = this.modal.querySelector('.worldmap2d_repeatForValue');
-            for (let curAttr in data) {
-                // Exclude swac_ attributes
-                if (curAttr.startsWith('swac_'))
-                    continue;
-                this.modifyModalContent(contElem, curAttr, data[curAttr]);
-            }
+        if (!Object.keys(data).length)
+            return;
+
+        const contElem = this.modal.querySelector('.worldmap2d_repeatForValue');
+        for (const attr of Object.keys(data)) {
+            if (!attr.startsWith('swac_'))
+                this.modifyModalContent(contElem, attr, data[attr]);
         }
 
         // Translate modal
@@ -132,7 +121,9 @@ export default class InterpolatorSPL extends Plugin {
                     if (curFeature.geometry.coordinates[0] === searchLng
                             && curFeature.geometry.coordinates[1] === searchLat) {
                         foundPoint = curFeature;
-                        points.push(foundPoint);
+                        // A closed GeoJSON ring repeats its first vertex.
+                        if (!points.includes(foundPoint))
+                            points.push(foundPoint);
                     }
                 }
             }
@@ -145,7 +136,7 @@ export default class InterpolatorSPL extends Plugin {
     }
 
     /**
-     * Inverse distance wightning
+     * Inverse distance weighting
      * 
      * @param {float} lng Longitude of point where to interpolate
      * @param {float} lat Latitude of point where to interpolate
@@ -154,44 +145,27 @@ export default class InterpolatorSPL extends Plugin {
      * @returns {Object} Object with interpolated values, each attribute
      */
     idw(lng, lat, points, power) {
-        let lngLat = turf.point([lng, lat]);
-        // power ist ein Parameter, der die Gewichtung beeinflusst
-        let numerators = {};
-        let values = {};
-        let denominator = 0;
-        for (let curPoint of points) {
-            let lng = curPoint.geometry.coordinates[0];
-            let lat = curPoint.geometry.coordinates[1];
-            let curLngLat = turf.point([lng, lat]);
-            // Calculate distance
-            let d = turf.distance(lngLat, curLngLat);
-            // Calculate wight
-            let w = 1 / Math.pow(d, power);
-            // Get points value
-            for (let curProp of this.options.attrsShown) {
-                // If no numerator for props exists
-                if (!numerators[curProp])
-                    numerators[curProp] = 0;
-                let propParts = curProp.split('.');
-                let outlProp = curPoint.properties;
-                for (let curPropPart of propParts) {
-                    outlProp = outlProp[curPropPart];
-                    if (!outlProp) {
-                        break;
-                    }
-                }
-                if (!outlProp) {
-                    Msg.error('GeoJson', 'Property >' + curProp + '< for interpolation was not found at point >' + lng + ',' + lat + '<.', this.requestor.parent);
+        const target = turf.point([lng, lat]);
+        const values = {};
+        for (const attr of this.options.attrsShown) {
+            let weighted = 0;
+            let total = 0;
+            for (const point of points) {
+                const value = attr.split('.').reduce((obj, key) => obj?.[key], point.properties);
+                if (value == null || value === '' || !Number.isFinite(Number(value)))
                     continue;
+                const distance = turf.distance(target, point);
+                if (distance === 0) {
+                    // At a measured point the value is known, not a division by zero.
+                    values[attr] = Number(value);
+                    break;
                 }
-                numerators[curProp] += w * outlProp;
+                const weight = 1 / Math.pow(distance, power);
+                weighted += weight * Number(value);
+                total += weight;
             }
-            // Update value
-            denominator += w;
-        }
-        // Calculate interpolated value for each prop
-        for (let curProp in numerators) {
-            values[curProp] = numerators[curProp] / denominator;
+            if (total && !(attr in values))
+                values[attr] = weighted / total;
         }
         return values;
     }
@@ -210,7 +184,7 @@ export default class InterpolatorSPL extends Plugin {
         attrElem.innerHTML = attr;
         attrElem.setAttribute('swac_lang', attr);
         let valElem = contCopy.querySelector('.worldmap2d_val');
-        valElem.innerHTML = value;
+        valElem.textContent = value;
         if (this.options.attrsFormat.has(attr))
             valElem.setAttribute('swac_lang_format', this.options.attrsFormat.get(attr));
         contCopy.classList.remove('worldmap2d_repeatForValue');
