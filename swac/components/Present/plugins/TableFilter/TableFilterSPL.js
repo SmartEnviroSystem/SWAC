@@ -4,7 +4,7 @@ import Plugin from '../../../../Plugin.js'
 
 export default class TableFilterSPL extends Plugin {
 
-    constructor(pluginconf) {
+    constructor(pluginconf = {}) {
         super(pluginconf);
         this.name = 'Present/plugins/TableFilter';
         this.desc.text = 'Adds input fields to headlines when useing a table based template, that allows filter for values';

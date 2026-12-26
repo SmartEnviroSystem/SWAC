@@ -297,7 +297,8 @@ Example: in obj[0] = { attr1=1, attr2=2} can the second attribute be accessed wi
             example: false
         }
         
-        this.options.backgroundColor = false;
+        if (typeof options.backgroundColor === 'undefined')
+            this.options.backgroundColor = false;
 
         this.desc.funcs[1] = {
             name: 'getValuesVisdata',
@@ -1715,7 +1716,7 @@ thisRef.formatDataElement(curRequestor);
             // Check if attribute should be visualised
             if (typeof legenddata[attribute] === 'object') {
                 // Select all alements for attribute
-                let elemsForAttr = element.querySelectorAll('[swac_attrname=' + attribute + ']');
+                let elemsForAttr = element.querySelectorAll('[swac_attrname="' + attribute + '"]');
 
                 // Walk trough every element
                 for (let curElemForAttr of elemsForAttr) {

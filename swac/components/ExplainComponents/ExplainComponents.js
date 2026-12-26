@@ -769,7 +769,7 @@ let clsElems = collectClassElements(div);
             optDiv.querySelector('.swac_explain_option_name').innerHTML = curOption;
 
             // Default value
-            optDiv.querySelector('.swac_explain_option_default').innerHTML = this.convertToText(component.options[curOption]);
+            optDiv.querySelector('.swac_explain_option_default').textContent = this.convertToText(component.options[curOption]);
             // Type calculation
             let type;
             let dval = component.options[curOption];
@@ -787,7 +787,7 @@ let clsElems = collectClassElements(div);
                 // Description text
                 optDiv.querySelector('.swac_explain_option_desc').innerHTML = desc.desc;
                 // Example
-                optDiv.querySelector('.swac_explain_option_example').innerHTML = this.convertToText(desc.example);
+                optDiv.querySelector('.swac_explain_option_example').textContent = this.convertToText(desc.example);
                 // Update type
                 if (desc.type) {
                     type = desc.type;
