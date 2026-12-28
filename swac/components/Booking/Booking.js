@@ -55,8 +55,8 @@ only editing the form template. All entered data will be send automatically to t
             desc: 'The attribute id is required for the component to work properly.'
         };
         this.desc.reqPerSet[1] = {
-            name: 'name',
-            desc: 'Name of the bookable item.'
+            name: 'title',
+            desc: 'Title of the bookable item.'
         };
         this.desc.reqPerSet[2] = {
             name: 'desc',
@@ -89,6 +89,12 @@ only editing the form template. All entered data will be send automatically to t
         };
         if (!options.bookRequestor)
             this.options.bookRequestor = null;
+        this.desc.opts[4] = {
+            name: 'previewOnly',
+            desc: 'Show the booking form without submitting personal data to a backend.',
+            example: true
+        };
+        this.options.previewOnly = options.previewOnly === true;
         this.desc.opts[3] = {
             name: "bookedRefAttr",
             desc: "Name of the attribute that references the booked item."
@@ -104,52 +110,70 @@ only editing the form template. All entered data will be send automatically to t
         this.bookings = new Map();
     }
 
-    /*
-     * This method will be called when the component is complete loaded
-     * At this thime the template code is loaded, the data inserted into the 
-     * template and even plugins are ready to use.
-     */
-    init() {
-        return new Promise((resolve, reject) => {
-            let thisRef = this;
-            // Fetch bookings and include the information into view
-            this.includeBookings().then(
-                    function () {
-                        // Mark not booked items as available
-                        let itemElems = thisRef.requestor.querySelectorAll("[swac_setid]");
-                        for (let curItemElem of itemElems) {
-                            // Check if not available
-                            let notAvElem = curItemElem.querySelector('.swac_booking_notavailable');
-                            if (!notAvElem) {
-                                // Get indicator
-                                let indicElem = curItemElem.querySelector('.swac_booking_indicator circle');
-                                indicElem.setAttribute("fill", "rgba(0,255,0,1)");
-                                indicElem.classList.add('swac_booking_available');
-                                // Get status text
-                                let avtxtElem = curItemElem.querySelector('.swac_booking_availability');
-                                if (avtxtElem.innerHTML === '')
-                                    avtxtElem.innerHTML = SWAC.lang.dict.Booking.available;
-                                // Get open booking button
-                                let openbookBtn = curItemElem.querySelector('.swac_booking_openbooking');
-                                openbookBtn.addEventListener('click', thisRef.onClickOpenBooking.bind(thisRef));
-                            }
-                        }
-                        // Get booking button
-                        let submitbookBtn = thisRef.requestor.querySelector('.swac_booking_submit');
-                        submitbookBtn.addEventListener('click', thisRef.onClickSubmitBooking.bind(thisRef));
-                        resolve();
-                    }
-            ).catch(function (error) {
-                Msg.warn('Booking',
-                        'Could not include bookings. Deactivateing booking functionality. Error: '
-                        + error, thisRef.requestor);
-                // Remove booking buttons
-                let bookingBtns = thisRef.requestor.querySelectorAll('.swac_booking_booknow');
-                for (let curBtn of bookingBtns) {
-                    curBtn.classList.add('swac_dontdisplay');
+    // Load reservations before SWAC adds the bookable items to the view.
+    async init() {
+        // UIkit moves the modal out of the requestor when it opens.
+        this.bookingModal = this.requestor.querySelector('.swac_booking_modal');
+        const submit = this.bookingModal.querySelector('.swac_booking_submit');
+        if (this.options.previewOnly) {
+            submit.disabled = true;
+            this.bookingModal.querySelector('.swac_booking_form')
+                    .addEventListener('submit', event => event.preventDefault());
+        } else {
+            submit.addEventListener('click', this.onClickSubmitBooking.bind(this));
+        }
+        try {
+            await this.includeBookings();
+            this.bookingsReady = true;
+        } catch (error) {
+            Msg.warn('Booking', 'Could not load bookings: ' + error, this.requestor);
+        }
+    }
+
+    afterAddSet(set, repeateds) {
+        super.afterAddSet(set, repeateds);
+        const bookings = this.bookings.get(String(set.id)) || [];
+        const capacity = Number(set.places ?? 1);
+        const remaining = capacity - bookings.length;
+        const available = this.bookingsReady && remaining > 0;
+        const labels = SWAC.lang.dict.Booking;
+
+        for (const row of repeateds) {
+            const image = row.querySelector('.swac_booking_img img');
+            if (image) {
+                if (set.img)
+                    image.src = set.img;
+                else
+                    image.remove();
+            }
+            const button = row.querySelector('.swac_booking_openbooking');
+            const status = row.querySelector('.swac_booking_availability');
+            const indicator = row.querySelector('.swac_booking_indicator circle');
+            if (!this.bookingsReady) {
+                button.hidden = true;
+                continue;
+            }
+
+            indicator.setAttribute('fill', available ? 'rgba(0,255,0,1)' : 'rgba(255,0,0,1)');
+            indicator.classList.add(available ? 'swac_booking_available' : 'swac_booking_notavailable');
+            if (available) {
+                status.textContent = labels.available;
+                if (set.places != null) {
+                    const text = SWAC.lang.replacePlaceholders(labels.placesleft, 'avail', remaining);
+                    status.textContent = SWAC.lang.replacePlaceholders(text, 'total', capacity);
                 }
-            });
-        });
+                button.addEventListener('click', this.onClickOpenBooking.bind(this));
+            } else {
+                button.hidden = true;
+                status.textContent = labels.notavailable;
+                const endDates = bookings.filter(booking => booking.until)
+                        .map(booking => new Date(booking.until)).filter(date => !isNaN(date));
+                if (endDates.length) {
+                    const latest = new Date(Math.max(...endDates));
+                    status.append(' ' + labels.availability_again_from + ' ' + this.formatDate(latest));
+                }
+            }
+        }
     }
 
     /**
@@ -178,107 +202,22 @@ only editing the form template. All entered data will be send automatically to t
      * 
      * @returns {Promise} Promise that resolves when booking information was added
      */
-    includeBookings() {
-        return new Promise((resolve, reject) => {
-            // Check if there is a bookingsRequestor
-            let curBookingsRequestor = this.options.bookingsRequestor;
-            if (curBookingsRequestor) {
-                let thisRef = this;
-                Model.load(curBookingsRequestor).then(
-                        function (response) {
-                            for (let curBooking of response.data) {
-                                if (!curBooking)
-                                    continue;
-                                let bookedId = curBooking[thisRef.options.bookedRefAttr];
-                                if (!thisRef.bookings.has(bookedId)) {
-                                    thisRef.bookings.set(bookedId, []);
-                                }
-                                let idbookings = thisRef.bookings.get(bookedId);
-                                idbookings.push(curBooking);
-                            }
-
-                            let firstSource;
-                            for (let curSource in thisRef.data) {
-                                firstSource = curSource;
-                                break;
-                            }
-
-                            // Go trough bookings per item
-                            for (let [itemid, bookings] of thisRef.bookings) {
-                                let itemElem = thisRef.requestor.querySelector('[swac_setid="' + itemid + '"]');
-                                if (itemElem) {
-                                    let avail = true;
-                                    // Get booked item
-                                    let item = thisRef.data[firstSource].getSet(itemid);
-                                    // Check if there are places
-                                    if (item.places && item.places <= bookings.length) {
-                                        avail = false;
-                                    } else if (!item.places) {
-                                        // If there are no places item can be booked only onve
-                                        avail = false;
-                                    }
-
-                                    if (!avail) {
-                                        // Get indicator
-                                        let indicElem = itemElem.querySelector('.swac_booking_indicator circle');
-                                        indicElem.setAttribute("fill", "rgba(255,0,0,1)");
-                                        indicElem.classList.add('swac_booking_notavailable');
-                                        // Get status text
-                                        let avtxtElem = itemElem.querySelector('.swac_booking_availability');
-                                        avtxtElem.innerHTML = SWAC.lang.dict.Booking.notavailable;
-                                        // Get booking button
-                                        let bookBtn = itemElem.querySelector('.swac_booking_openbooking');
-                                        bookBtn.parentElement.removeChild(bookBtn);
-
-                                        let reavailFrom = null;
-                                        for (let curBooking of bookings) {
-                                            if (curBooking.until) {
-                                                let date = new Date(curBooking.until);
-                                                if (!reavailFrom || reavailFrom < date) {
-                                                    reavailFrom = date;
-                                                }
-                                            }
-                                        }
-
-                                        // Add available again information
-                                        if (reavailFrom) {
-                                            let bookInfoElem = itemElem.querySelector('.swac_booking_bookopts');
-                                            let infoTxt = document.createTextNode(SWAC.lang.dict.Booking.availability_again_from + ' ');
-                                            bookInfoElem.appendChild(infoTxt);
-                                            let dateTxt = document.createTextNode(thisRef.formatDate(reavailFrom));
-                                            bookInfoElem.appendChild(dateTxt);
-                                        }
-                                    } else if (item.places) {
-                                        // Get status text
-                                        let avtxtElem = itemElem.querySelector('.swac_booking_availability');
-                                        let availplaces = item.places - bookings.length;
-                                        let avtxt = SWAC.lang.dict.Booking.placesleft;
-                                        avtxt = SWAC.lang.dict.replacePlaceholders(avtxt, 'avail', availplaces);
-                                        avtxt = SWAC.lang.dict.replacePlaceholders(avtxt, 'total', item.places);
-                                        avtxtElem.innerHTML = avtxt;
-                                    }
-                                } else {
-                                    Msg.error('Booking',
-                                            'Could not find booked item >'
-                                            + itemid
-                                            + '<', thisRef.requestor);
-                                }
-                            }
-
-                            resolve();
-                        }).catch(
-                        function (error) {
-                            reject(error);
-                        });
-            } else {
-                // Deactivate booking functionallity
-                reject();
-            }
-        });
+    async includeBookings() {
+        const source = this.options.bookingsRequestor;
+        if (!source)
+            throw new Error('Missing bookingsRequestor');
+        const records = await SWAC.Model.load(source);
+        this.bookings.clear();
+        for (const booking of records) {
+            const id = String(booking[this.options.bookedRefAttr]);
+            if (!this.bookings.has(id))
+                this.bookings.set(id, []);
+            this.bookings.get(id).push(booking);
+        }
     }
 
     formatDate(date) {
-        let month = date.getMonth() < 10 ? '0' + (date.getMonth() + 1) : (date.getMonth() + 1);
+        let month = date.getMonth() + 1 < 10 ? '0' + (date.getMonth() + 1) : (date.getMonth() + 1);
         let day = date.getDate() < 10 ? '0' + date.getDate() : date.getDate();
         return day + '.' + month + '.' + date.getFullYear();
     }
@@ -291,21 +230,17 @@ only editing the form template. All entered data will be send automatically to t
      * @returns {undefined}
      */
     onClickOpenBooking(evt) {
-        if (!this.options.bookRequestor) {
+        if (!this.options.bookRequestor && !this.options.previewOnly) {
             Msg.warn('Booking', 'bookRequestor is not set, booking over form is not available.', this.requestor);
             UIkit.modal.alert(SWAC.lang.dict.Booking.bookingpermail);
             return;
         }
 
-        let bookingModal = this.requestor.querySelector('.swac_booking_modal');
-        UIkit.modal(bookingModal).show();
-        // Find repeated for set
-        let repForSet = this.findRepeatedForSet(evt.target);
-        // Get id of the clicked device
-        let devid = repForSet.getAttribute('swac_setid');
-        // Set id to form element
-        let devidElem = bookingModal.querySelector('.swac_booking_devid');
-        devidElem.value = devid;
+        const row = this.findRepeatedForSet(evt.currentTarget);
+        if (this.options.previewOnly)
+            this.bookingModal.querySelector('.swac_booking_form').reset();
+        this.bookingModal.querySelector('.swac_booking_devid').value = row.getAttribute('swac_setid');
+        UIkit.modal(this.bookingModal).show();
     }
 
     /**
@@ -316,6 +251,8 @@ only editing the form template. All entered data will be send automatically to t
      * @returns {undefined}
      */
     onClickSubmitBooking(evt) {
+        if (this.options.previewOnly)
+            return;
 
         // Create dataCapsle for comment
         let dataCapsle = {
@@ -324,15 +261,7 @@ only editing the form template. All entered data will be send automatically to t
             fromWheres: this.options.bookRequestor.fromWheres
         };
 
-        let bookingModals = document.querySelectorAll('.swac_booking_modal');
-        let openModal = null;
-        for (let curModal of bookingModals) {
-            if (curModal.classList.contains('uk-open')) {
-                openModal = curModal;
-                break;
-            }
-        }
-        let bookingForm = openModal.querySelector('.swac_booking_form');
+        const bookingForm = this.bookingModal.querySelector('.swac_booking_form');
 
         for (let curInputElem of bookingForm.elements) {
             if (curInputElem.value) {
@@ -340,8 +269,8 @@ only editing the form template. All entered data will be send automatically to t
             }
         }
 
-        UIkit.modal(openModal).hide();
-        Model.save(dataCapsle).then(function (dataCaps) {
+        UIkit.modal(this.bookingModal).hide();
+        SWAC.Model.save(dataCapsle).then(function (dataCaps) {
             UIkit.modal.alert(SWAC.lang.dict.Booking.booksucseed);
         }).catch(function (error) {
             UIkit.modal.alert(SWAC.lang.dict.Booking.bookerror);

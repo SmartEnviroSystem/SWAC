@@ -541,15 +541,16 @@ move: The siblings are moved along."
         if (set[this.options.parentIdAttr]) {
             let parentId = set[this.options.parentIdAttr];
             // Check if parent is available in the data
-            if (!this.getMainSourceData() || !this.getMainSourceData().getSet(parentId)) {
-                Msg.warn('Visualmodel', 'Parent set >' + this.getMainSourceName() + '['
+            const sourceName = this.options.fromName;
+            if (!this.getData()[sourceName]?.getSet(parentId)) {
+                Msg.warn('Visualmodel', 'Parent set >' + sourceName + '['
                         + parentId + ']< is not available. Skip drawing child >' + set.swac_fromName + '[' + set.id + ']<', this.requestor);
                 return;
             }
 
-            parentDrawn = this.stage.find('#' + this.getMainSourceName() + '_' + parentId)[0];
+            parentDrawn = this.stage.find('#' + sourceName + '_' + parentId)[0];
             if (!parentDrawn) {
-                Msg.warn('Visualmodel', 'Parent set >' + this.getMainSourceName() + '['
+                Msg.warn('Visualmodel', 'Parent set >' + sourceName + '['
                         + parentId + ']< is not drawn. Skip drawing child >' + set.swac_fromName + '[' + set.id + ']<', this.requestor);
                 return;
             }
@@ -1796,16 +1797,13 @@ move: The siblings are moved along."
             }
         }
         let sgElem = this.requestor.querySelector('.swac_visualmodel_scenegraph');
-        let aElems = sgElem.querySelectorAll('a[swac_id]');
-        // Add highlight functions
-        for (let curAElem of aElems) {
-            curAElem.addEventListener('click', this.onClickScenegraphElem.bind(this));
-        }
-        // Add menue toggle functions
-        let cElems = sgElem.querySelectorAll('.swac_visualmodel_ulhidden a[uk-icon]');
-        for (let curCElem of cElems) {
-            curCElem.addEventListener('click', this.onClickScenegraphToggle.bind(this));
-        }
+        // SWAC creates the entries after init, including nested items.
+        sgElem.addEventListener('click', event => {
+            if (event.target.closest('a[swac_id]'))
+                this.onClickScenegraphElem(event);
+            else if (event.target.closest('a[uk-icon]'))
+                this.onClickScenegraphToggle(event);
+        });
     }
 
     /**
@@ -1842,7 +1840,9 @@ move: The siblings are moved along."
         let id = idElem.getAttribute('swac_setid');
         let setname = idElem.getAttribute('swac_fromname');
         let visuelem = this.stage.findOne('#' + setname + '_' + id);
-        if (this.markedelement == visuelem) {
+        if (!visuelem)
+            return;
+        if (this.markedelement === visuelem) {
             // Simply end animation
             this.markedelement = null;
             return;

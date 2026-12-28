@@ -156,7 +156,7 @@ export default class Labeling extends View {
             let thisRef = this;
             let Model = window.swac.Model;
             Model.load(this.options.labelSource).then(function (data) {
-                thisRef.usableLabels = data;
+                thisRef.usableLabels = data.getSets();
                 // Insert labels into gui
                 for (let curLabel of data) {
                     if (!curLabel)

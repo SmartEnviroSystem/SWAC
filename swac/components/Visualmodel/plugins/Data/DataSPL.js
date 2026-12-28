@@ -78,6 +78,8 @@ export default class DataSPL extends Plugin {
     }
 
     afterAddSet(set, repeateds) {
+        if (!this.options.datasouceattr)
+            return;
         let thisRef = this;
         // Nothing todo here
         this.getData(set).then(function (data) {
@@ -192,11 +194,15 @@ export default class DataSPL extends Plugin {
             curOld.remove();
         }
 
-        // Show data from datasource if given
+        const set = evt.target.attrs.swac_set;
+        if (!set) {
+            this.requestor.parent.querySelector('.swac_visualmodel_nofocusmsg').classList.remove('swac_dontdisplay');
+            return;
+        }
         if (this.options.datasouceattr) {
-            this.getData(evt.target.attrs.swac_set).then(function (data) {
-                thisRef.showData(data);
-            });
+            this.getData(set).then(data => thisRef.showData(data));
+        } else {
+            this.showSet(set);
         }
     }
 
@@ -243,7 +249,7 @@ export default class DataSPL extends Plugin {
                 attrElem.innerHTML = curAttr;
             attrElem.setAttribute('swac_lang', curAttr);
             let valElem = contCopy.querySelector('.visualmodel_data_val');
-            valElem.innerHTML = set[curAttr];
+            valElem.textContent = set[curAttr];
             valElem.setAttribute('swac_attrname',curAttr);
             if (this.options.attrsFormat.has(curAttr))
                 valElem.setAttribute('swac_lang_format', this.options.attrsFormat.get(curAttr));

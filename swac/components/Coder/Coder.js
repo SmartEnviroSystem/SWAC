@@ -7,7 +7,7 @@ export default class Coder extends View {
     constructor(options = {}) {
         super(options);
         this.name = 'Coder';
-        this.desc.text = 'Component for display code';
+        this.desc.text = 'Display and copy HTML, JavaScript, JSON or CSS source code.';
         this.desc.developers = 'Florian Fehring (HSBI)';
         this.desc.license = 'GNU Lesser General Public License';
         this.options.showWhenNoData = true;
@@ -22,81 +22,61 @@ export default class Coder extends View {
         this.desc.depends[0] = {
             name: 'highlight.js',
             path: SWAC.config.swac_root + 'libs/highlight/highlight.min.js',
-            desc: 'Syntax hightlighting'
+            desc: 'Syntax highlighting'
         };
         this.desc.depends[1] = {
             name: 'highlight.js style',
             path: SWAC.config.swac_root + 'libs/highlight/styles/default.min.css',
-            desc: 'Syntax hightlighting'
+            desc: 'Syntax highlighting'
         };
     }
 
     init() {
-        return new Promise((resolve, reject) => {
-
-            let source = this.requestor.fromName;
-            let outElem = this.requestor.querySelector('.swac_coder_code');
-            // Check if source is a file
-            var pathX = "[?:[a-zA-Z0-9-_\.]+(?:.json|.js|.html)"; /* File validation using extension*/
-            // Check if path is pointing to a file
-            if (source.match(pathX)) {
-                let thisRef = this;
-                // Load file
-                fetch(source).then(function (cont) {
-                    cont.text().then(function (txtcont) {
-                        // Insert content into output field
-                        outElem.innerHTML = new Option(txtcont).innerHTML;
-                        if (source.includes('.json')) {
-                            outElem.classList.add('language-json');
-                        } else if (source.includes('.js')) {
-                            outElem.classList.add('language-javascript');
-                        } else if (source.includes('.html')) {
-                            outElem.classList.add('language-html');
-                        }
-                        outElem.classList.remove('language-undefined');
-                        hljs.highlightElement(thisRef.requestor.querySelector('code'));
-                        outElem.classList.remove('language-undefined');
-                    });
-                });
-            } else {
-                // Check if source is an existing element
-                let sourceElem = document.querySelector(source);
-                if (sourceElem) {
-                    outElem.classList.add('language-html');
-                    let html;
-                    if(sourceElem.swac_originalHTML) {
-                        html = sourceElem.swac_originalHTML;
-                    } else {
-                        html = sourceElem.outerHTML;
-                    }
-                    outElem.innerHTML = this.escapeHtml(html);
-                    hljs.highlightElement(outElem);
-                }
-            }
-
-
-            // Copy-Button aktivieren
-            let copyBtn = this.requestor.querySelector('.swac_coder_copy');
-            if (copyBtn) {
-                copyBtn.addEventListener('click', (evt) => {
-                    // Prevent scrolling out of view
-                    const scrollY = window.scrollY;
-                    copyBtn.scrollIntoView();
-
-                    navigator.clipboard.writeText(outElem.textContent)
-                            .then(() => {
-                                // Go back to old position
-                                window.scrollTo({top: scrollY});
-
-                                copyBtn.textContent = "✔️";
-                                setTimeout(() => copyBtn.textContent = "📋", 1200);
-                            });
-                });
-            }
-            copyBtn.addEventListener('mousedown', e => e.preventDefault());
-
-            resolve();
+        const copyBtn = this.requestor.querySelector('.swac_coder_copy');
+        if (copyBtn) {
+            copyBtn.onclick = async () => {
+                const code = this.requestor.querySelector('.swac_coder_code');
+                await navigator.clipboard.writeText(code.textContent);
+                copyBtn.textContent = "✔️";
+                setTimeout(() => copyBtn.textContent = "📋", 1200);
+            };
+            copyBtn.onmousedown = event => event.preventDefault();
+        }
+        return this.reload().catch(error => {
+            this.requestor.querySelector('.swac_coder_code').textContent = error.message;
+            Msg.error('Coder', error.message, this.requestor);
         });
+    }
+
+    async reload() {
+        const source = this.requestor.fromName;
+        const output = this.requestor.querySelector('.swac_coder_code');
+        const file = !source.startsWith('#') && source.split(/[?#]/, 1)[0]
+                .match(/\.(css|js|json|geojson|html(?:\.txt)?)$/i);
+        let language = 'html';
+        let code;
+        if (file) {
+            const extension = file[1].toLowerCase();
+            const languages = {css: 'css', js: 'javascript', json: 'json', geojson: 'json'};
+            language = languages[extension] || 'html';
+            const response = await fetch(source, {cache: 'no-cache'});
+            if (!response.ok)
+                throw new Error('Cannot load ' + source + ' (HTTP ' + response.status + ')');
+            code = await response.text();
+        } else {
+            const element = document.querySelector(source);
+            if (!element)
+                return;
+            code = element.swac_originalHTML || element.outerHTML;
+        }
+
+        // Keep the original text for copying, even when it contains markup.
+        output.textContent = code;
+        output.removeAttribute('data-highlighted');
+        output.classList.remove('language-undefined', 'language-css', 'language-html',
+                'language-javascript', 'language-json', 'language-xml');
+        output.classList.add('language-' + language);
+        hljs.highlightElement(output);
     }
 
     afterAddSet(set, repeateds) {

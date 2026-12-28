@@ -25,7 +25,6 @@ for the id of the media. If id is send the picture itself will not be send.'
         // Internal attributes
         this.stage = null;
         this.layer = null;
-        this.tabid = 0;
     }
 
     init() {
@@ -38,20 +37,10 @@ for the id of the media. If id is send the picture itself will not be send.'
             // Register event handling for on scenegraph actions
             let sgElem = this.requestor.parent.querySelector('.swac_visualmodel_scenegraph');
             if (sgElem) {
-                let aElems = sgElem.querySelectorAll('a:not([swac_id="{id}"])');
-                for (let curAElem of aElems) {
-                    curAElem.addEventListener('click', this.onClickScenegraphElem.bind(this));
-                }
-            }
-            // Get propertieseditor tab id
-            let switcherElem = this.requestor.parent.querySelector('.swac_visualmodel_menueswitcher');
-            let id = 0;
-            for (let curChild of switcherElem.children) {
-                if (curChild.id && curChild.id.includes('Propertieseditor_nav')) {
-                    this.tabid = id;
-                    break;
-                }
-                id++;
+                sgElem.addEventListener('click', evt => {
+                    if (evt.target.closest('a[swac_id]'))
+                        this.onClickScenegraphElem(evt);
+                });
             }
             resolve();
         });
@@ -64,12 +53,10 @@ for the id of the media. If id is send the picture itself will not be send.'
      * @returns {undefined}
      */
     onFocusElem(evt) {
-// Remove old marks
-        let cMarks = this.stage.find("Circle");
-        if (cMarks.length > 0) {
-            for (let cMark of cMarks)
-                cMark.destroy();
-        }
+        if (evt.target.hasName('propertieseditor-handle'))
+            return;
+        for (const handle of this.stage.find('.propertieseditor-handle'))
+            handle.destroy();
         let tMarks = this.stage.find("Transformer");
         if (tMarks.length > 0) {
             for (let tMark of tMarks) {
@@ -86,46 +73,32 @@ for the id of the media. If id is send the picture itself will not be send.'
             tr.nodes([evt.target]);
             this.stage.draggable(false);
             this.layer.draw();
-        } else if (evt.target.constructor.name === "Arrow") {
-            this.visuelemFocus = evt.target;
-            let offsetx = evt.target.attrs.x;
-            let offsety = evt.target.attrs.y;
-            for (i = 0; i < evt.target.attrs.points.length; i = i + 2) {
-                let circle = new Konva.Circle({
-                    index: i,
-                    x: evt.target.attrs.points[i] + offsetx,
-                    y: evt.target.attrs.points[i + 1] + offsety,
+        } else if (evt.target.className === 'Arrow' || evt.target.className === 'Line') {
+            const line = evt.target;
+            this.visuelemFocus = line;
+            this.stage.draggable(false);
+            for (let i = 0; i < line.points().length; i += 2) {
+                const handle = new Konva.Circle({
+                    name: 'propertieseditor-handle',
+                    x: line.points()[i] + line.x(),
+                    y: line.points()[i + 1] + line.y(),
                     radius: 10,
                     fill: "blue",
                     stroke: "black",
                     strokeWidth: 4,
                     draggable: true
                 });
-                circle.moveToTop();
-                circle.on("dragmove", function () {
-                    evt.target.attrs.points[circle.attrs.index] = circle.attrs.x - offsetx;
-                    evt.target.attrs.points[circle.attrs.index + 1] =
-                            circle.attrs.y - offsety;
-                    evt.target.attrs.tooltip.attrs.updatePosition();
-                    this.stage.find("Circle").moveToTop();
-                    this.stage.batchDraw();
+                handle.on('dragmove', () => {
+                    const points = line.points().slice();
+                    points[i] = handle.x() - line.x();
+                    points[i + 1] = handle.y() - line.y();
+                    line.points(points);
+                    line.attrs.tooltip?.attrs.updatePosition?.();
+                    this.layer.batchDraw();
                 });
-                circle.on("mouseenter", function (e) {
-                    if (e.target === circle) {
-                        this.stage.draggable(false);
-                    }
-                });
-                circle.on("mouseleave", function (e) {
-                    if (e.target === circle) {
-                        if (this.focusObject === null) {
-                            this.stage.draggable(true);
-                        }
-                    }
-                });
-                this.layer.add(circle);
-                this.stage.add(this.layer);
-                this.layer.draw();
+                this.layer.add(handle);
             }
+            this.layer.draw();
         } else {
             this.layer.draw();
             this.visuelemFocus = null;
@@ -147,25 +120,12 @@ for the id of the media. If id is send the picture itself will not be send.'
      * @returns {undefined}
      */
     onClickScenegraphElem(evt) {
-        let idElem = evt.target;
-        while (idElem.parentNode) {
-            if (idElem.hasAttribute('swac_setid')) {
-                break;
-            }
-            idElem = idElem.parentNode;
-        }
-        let id = idElem.getAttribute('swac_setid');
-        let setname = idElem.getAttribute('swac_fromname');
-        this.visuelemFocus = this.stage.findOne('#' + setname + '_' + id);
-
-        // Add transformer
-        var tr = new Konva.Transformer();
-        tr.rotateEnabled(false);
-        this.layer.add(tr);
-        tr.attachTo(this.visuelemFocus);
-        this.layer.draw();
-
-        this.showPropertiesEditor(this.visuelemFocus);
+        const row = evt.target.closest('[swac_setid]');
+        if (!row)
+            return;
+        const node = this.stage.findOne('#' + row.getAttribute('swac_fromname') + '_' + row.getAttribute('swac_setid'));
+        if (node)
+            this.onFocusElem({target: node});
     }
 
     /**
@@ -184,7 +144,9 @@ for the id of the media. If id is send the picture itself will not be send.'
         formElem.setAttribute('swac_visuid', visuelem.attrs.id);
         // Get menue and change to properties tab
         let switcherElem = this.requestor.parent.querySelector('.swac_visualmodel_menueswitcher');
-        UIkit.switcher(switcherElem).show(this.tabid);
+        const panel = formElem.closest('.swac_repeatedForPluginCont');
+        if (panel)
+            UIkit.switcher(switcherElem).show(Array.from(panel.parentElement.children).indexOf(panel));
 
         let thisRef = this;
 
@@ -192,47 +154,48 @@ for the id of the media. If id is send the picture itself will not be send.'
         let nameElem = formElem.querySelector('.swac_visualmodel_name');
         // Name of the element
         nameElem.value = visuelem.attrs.swac_labels[0].attrs.text;
-        nameElem.addEventListener('input', function (evt) {
+        nameElem.oninput = function (evt) {
             let visu = thisRef.getVisuelemForForm();
             if (visu) {
                 visu.attrs.swac_labels[0].setText(evt.target.value);
             }
-        });
+        };
 
-        if (visuelem.attrs.desc) {
-            let descElem = formElem.querySelector('.swac_visualmodel_desc');
-            descElem.value = visuelem.attrs.desc;
-        }
+        formElem.querySelector('.swac_visualmodel_desc').value = visuelem.attrs.desc || '';
 
         let fillcolorElem = formElem.querySelector('.swac_visualmodel_fillcolor');
-        fillcolorElem.value = visuelem.attrs.fill;
-        fillcolorElem.addEventListener('change', function (evt) {
+        // Canvas normalises CSS colour names such as 'grey' for the colour input.
+        const context = document.createElement('canvas').getContext('2d');
+        context.fillStyle = visuelem.attrs.fill || '#000000';
+        fillcolorElem.value = context.fillStyle;
+        fillcolorElem.onchange = function (evt) {
             let visu = thisRef.getVisuelemForForm();
             if (visu) {
                 visu.fill(evt.target.value);
             }
-        });
+        };
 
         let bordercolorElem = formElem.querySelector('.swac_visualmodel_bordercolor');
-        bordercolorElem.value = visuelem.attrs.stroke;
-        bordercolorElem.addEventListener('change', function (evt) {
+        context.strokeStyle = visuelem.attrs.stroke || '#000000';
+        bordercolorElem.value = context.strokeStyle;
+        bordercolorElem.onchange = function (evt) {
             let visu = thisRef.getVisuelemForForm();
             if (visu) {
                 visu.stroke(evt.target.value);
             }
-        });
+        };
 
         let posXElem = formElem.querySelector('.swac_visualmodel_posx');
-        posXElem.value = visuelem.attrs.x;
+        posXElem.value = visuelem.x();
 
         let posYElem = formElem.querySelector('.swac_visualmodel_posy');
-        posYElem.value = visuelem.attrs.y;
+        posYElem.value = visuelem.y();
 
         let widthElem = formElem.querySelector('.swac_visualmodel_width');
-        widthElem.value = visuelem.attrs.width * visuelem.attrs.scaleX;
+        widthElem.value = visuelem.width() * visuelem.scaleX();
 
         let heightElem = formElem.querySelector('.swac_visualmodel_height');
-        heightElem.value = visuelem.attrs.height * visuelem.attrs.scaleY;
+        heightElem.value = visuelem.height() * visuelem.scaleY();
 
         let showElem = formElem.querySelector('.swac_visualmodel_show');
         if (visuelem.isVisible()) {
@@ -240,7 +203,7 @@ for the id of the media. If id is send the picture itself will not be send.'
         } else {
             showElem.checked = false;
         }
-        showElem.addEventListener('click', function (evt) {
+        showElem.onclick = function (evt) {
             let visu = thisRef.getVisuelemForForm();
             if (visu) {
                 if (evt.target.checked) {
@@ -256,12 +219,13 @@ for the id of the media. If id is send the picture itself will not be send.'
                     }
                 }
             }
-        });
+        };
 
         // Add event handler to detect movements
-        visuelem.on("dragmove", function () {
-            posXElem.value = visuelem.attrs.x;
-            posYElem.value = visuelem.attrs.y;
+        visuelem.off('dragmove.propertieseditor');
+        visuelem.on('dragmove.propertieseditor', function () {
+            posXElem.value = visuelem.x();
+            posYElem.value = visuelem.y();
         });
     }
 
